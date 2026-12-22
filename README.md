@@ -1,67 +1,127 @@
-# Root Rumble
+<p align="center"><img src="docs/images/logo.png" alt="Root Rumble" width="440"></p>
 
-A party platformer for the browser. 24 root vegetables stampede through a giant garden and farmhouse kitchen. Each round some get composted, and the last one standing is Top Crop.
+<p align="center">A party platformer for the browser.<br>24 root vegetables go in. One Top Crop comes out.</p>
 
-Play solo against 23 bots, or online with up to 60 people in a garden, 24 at a time. The characters, levels, music and art are original, and all of it is generated in code, so there are no asset files.
+<p align="center">
+  <a href="https://console-production-d16c9378.up.railway.app/play/root-rumble/"><b>Play it now</b></a> |
+  <a href="#levels">Levels</a> |
+  <a href="#controls">Controls</a> |
+  <a href="#run-it-yourself">Run it yourself</a>
+</p>
 
-## Play
+<p align="center"><img src="docs/images/play.gif" alt="Hopping lily pads, bouncing up pancakes and fighting over a sunbeam" width="720"></p>
 
-    npm install
-    npm run dev        # http://localhost:5190
+You are a root vegetable in a giant garden and farmhouse kitchen. A tournament has four rounds, and the field shrinks from 24 to 16, 9, 5 and then 1. Everybody who falls behind gets composted.
+
+Play solo against 23 bots, or online with friends. It runs in a browser tab with a keyboard and mouse, a gamepad or a touch screen.
+
+## Levels
+
+<table>
+<tr>
+<td width="50%" valign="top"><img src="docs/images/sprinkler.jpg" alt="Sprinkler Sprint"><br><b>Sprinkler Sprint</b> (Race)<br>Flowerpots, water jets and melons rolling downhill.</td>
+<td width="50%" valign="top"><img src="docs/images/rollingpin.jpg" alt="Rolling Pin Alley"><br><b>Rolling Pin Alley</b> (Race)<br>Run along the rolling pins. Butter is fast, jam is slow.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/images/windmill.jpg" alt="Windmill Heights"><br><b>Windmill Heights</b> (Race)<br>A 47 m climb over grain belts, gears and turning sails.</td>
+<td width="50%" valign="top"><img src="docs/images/pond.jpg" alt="Pond Hoppers"><br><b>Pond Hoppers</b> (Race)<br>Lily pads sink under a crowd. The frogs have long tongues.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/images/breakfast.jpg" alt="Breakfast Blitz"><br><b>Breakfast Blitz</b> (Race)<br>Toasters throw you across the table. Pancakes bounce.</td>
+<td width="50%" valign="top"><img src="docs/images/salad.jpg" alt="Salad Spinner"><br><b>Salad Spinner</b> (Survival)<br>The floor spins, then drops away piece by piece.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/images/whack.jpg" alt="Whack Patch"><br><b>Whack Patch</b> (Survival)<br>You are the mole. Watch for the shadows of the spades.</td>
+<td width="50%" valign="top"><img src="docs/images/sunbeam.jpg" alt="Sunbeam Scramble"><br><b>Sunbeam Scramble</b> (Points)<br>Stand in the light to score. Push others out of it.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/images/soup.jpg" alt="Soup's On"><br><b>Soup's On</b> (Final)<br>Crackers go soggy while the soup rises.</td>
+<td width="50%" valign="top"><img src="docs/images/beanstalk.jpg" alt="Beanstalk Bolt"><br><b>Beanstalk Bolt</b> (Final)<br>A 54 m climb. The first to the golden watering can wins.</td>
+</tr>
+</table>
+
+## Play online
+
+<img src="docs/images/online.jpg" alt="An online race with name tags and emotes">
+
+Press "Play online", create a garden, and share the link or the 5-letter code. A garden holds 60 people and 24 play at a time. The rest watch and get the next turn, and bots fill empty places.
+
+If your connection drops, a bot plays for you and your seat is kept for a minute.
+
+| Your garden | Your vegetable |
+|---|---|
+| <img src="docs/images/garden.jpg" alt="The garden lobby with a code to share"> | <img src="docs/images/wardrobe.jpg" alt="The wardrobe with eight vegetables"> |
+
+Streaming? Turn on streamer mode in the garden. It hides the code, and it can swap strangers' names for made-up ones.
+
+## Controls
 
 | Action | Keyboard and mouse | Gamepad |
 |---|---|---|
 | Run | WASD or arrows | Left stick |
 | Look | Click, then move the mouse | Right stick |
-| Jump (hold to flutter) | Space | A |
-| Dive (also tackles) | E, F or left click | X or B |
-| Plant (shrugs off hits) | Shift or right click | RT or RB |
+| Jump | Space. Hold it to flutter down | A |
+| Dive, which also tackles | E, F or left click | X or B |
+| Plant, which shrugs off hits | Shift or right click | RT or RB |
+| Emotes (online) | 1 to 6 | D-pad |
+| Watch somebody else | Q and E | LB and RB |
 | Pause | Esc or P | Start |
 
-Touch screens get an on-screen stick and buttons.
+Touch screens get a stick and buttons.
 
-## Play online
+## Run it yourself
 
-    npm run online     # builds everything, then http://localhost:5192
+You need Node 22 or newer.
 
-Press "Play online", create a garden, and share the link or the 5-letter code. Bots fill the empty places. People who come late watch and play the next game. Streamer mode in the garden hides the code, and can swap strangers' names for made-up ones.
+```sh
+npm install
+npm run dev       # solo, on http://localhost:5190
+npm run online    # solo and online, on http://localhost:5192
+```
 
-Friends need to reach your computer or a server you host. [server/README.md](server/README.md) covers hosting, settings and limits. While developing, run `npm run server` next to `npm run dev`.
+To work on online play, run `npm run server` next to `npm run dev`. The server hands out whatever `npm run build` last produced.
 
-| Online | Keyboard | Gamepad |
-|---|---|---|
-| Emotes | 1 to 6 | D-pad |
-| Watch somebody else | Q and E | LB and RB |
+These addresses save time while building levels:
 
-## Levels
+- `?level=pond` starts one level.
+- `?level=pond&bots=5` sets the size of the crowd.
+- `?level=pond&auto` lets a bot drive.
 
-- Races: Sprinkler Sprint, Rolling Pin Alley, Windmill Heights, Pond Hoppers, Breakfast Blitz
-- Survival: Salad Spinner, Whack Patch
-- Points: Sunbeam Scramble
-- Finals: Soup's On, Beanstalk Bolt
+The live game runs inside Console. [server/README.md](server/README.md) covers hosting, settings and limits.
 
-## Code
+## How it is built
 
-- `src/physics`: character controller, colliders, world step (fixed 60 Hz, deterministic)
-- `src/kit`: level builder and obstacle parts
-- `src/levels`: one file per level
-- `src/bots`: bot AI
-- `src/game`: tournament flow, rounds, camera, input
-- `src/net`: online play on the player's side. [NET.md](NET.md) explains the design
-- `server`: the game server, which runs every online match and decides the results
-- `src/view`, `src/env`, `src/fx`, `src/audio`, `src/ui`: characters, scenery, particles, sound, interface
+TypeScript and three.js, with a Node server. Code generates all the art, music and sound. The only image files in the repo are the ones on this page.
 
-To add a level, copy a file in `src/levels`, then list it in `src/levels/index.ts`.
+| Folder | What is in it |
+|---|---|
+| `src/physics` | Character controller and collisions, at a fixed 60 steps a second |
+| `src/kit` | Level builder and obstacle parts |
+| `src/levels` | One file per level |
+| `src/bots` | Bot AI |
+| `src/game` | Tournaments, rounds, camera and input |
+| `src/net` | Online play on the player's side. [NET.md](NET.md) explains the design |
+| `src/view`, `src/env`, `src/art`, `src/fx` | Characters, scenery, props and particles |
+| `src/audio`, `src/ui` | Sound and menus |
+| `server` | Runs every online match and decides the results |
+
+To add a level, copy a file in `src/levels` and list it in `src/levels/index.ts`.
 
 ## Checks
 
-    npm test                           # physics, rounds, netcode, server and abuse tests
-    sh scripts/simall.sh --seeds 2     # bots play every level headless
-    npm run build && npm run preview   # then, in another terminal:
-    node scripts/e2e.mjs harvest       # or controls, screens, saves, win
-    npx tsx scripts/netsim.ts pond --lag 120 --jitter 60   # online play with a bad connection
-    PORT=5193 PACE=0.4 npm run server  # then, in another terminal:
-    node scripts/e2e-online.mjs 5193   # two browsers play a match
-    node scripts/e2e-online-rough.mjs 5193 kick   # or offline, podium, watch, pause, tabs
+```sh
+npm test                          # physics, rounds, netcode, server and cheating
+sh scripts/simall.sh --seeds 2    # bots play every level, without graphics
+npx tsx scripts/netsim.ts pond --lag 120 --jitter 60    # online play on a bad connection
+```
 
-Handy URLs: `?level=pond` plays one level, `&bots=5` sets the crowd size, `&auto` lets a bot drive you.
+The browser checks need Chromium once (`npx playwright install chromium`) and a running server:
+
+```sh
+npm run build && npm run preview          # in one terminal
+node scripts/e2e.mjs harvest              # in another. Also: controls, screens, saves, win
+
+PORT=5193 PACE=0.4 npm run server         # in one terminal
+node scripts/e2e-online.mjs 5193          # in another: two browsers play a match
+node scripts/e2e-online-rough.mjs 5193 kick    # Also: offline, podium, watch, pause, tabs
+```
