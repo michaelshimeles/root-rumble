@@ -62,7 +62,7 @@ If the page loads but nobody can connect, look for `"why":"origin"` in the log a
 
 ### Railway
 
-People play the live game inside Console, at https://console-production-d16c9378.up.railway.app/play/root-rumble/.
+People play the live game inside Console, at https://gameplane.dev/play/root-rumble/.
 
 The game also has a Railway service of its own, `root-rumble`, which is switched off. It is not connected to this repo, so a push does not start it. To bring it back, run `npx @railway/cli up`, or add a `source` to `.railway/railway.ts` and apply it.
 

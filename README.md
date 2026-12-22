@@ -3,7 +3,7 @@
 <p align="center">A party platformer for the browser.<br>24 root vegetables go in. One Top Crop comes out.</p>
 
 <p align="center">
-  <a href="https://console-production-d16c9378.up.railway.app/play/root-rumble/"><b>Play it now</b></a> |
+  <a href="https://gameplane.dev/play/root-rumble/"><b>Play it now</b></a> |
   <a href="#levels">Levels</a> |
   <a href="#controls">Controls</a> |
   <a href="#run-it-yourself">Run it yourself</a>
