@@ -62,11 +62,11 @@ If the page loads but nobody can connect, look for `"why":"origin"` in the log a
 
 ### Railway
 
-The live game runs at https://root-rumble-production.up.railway.app, from the Dockerfile. To ship a new version, run this in the project folder:
+People play the live game inside Console, at https://console-production-d16c9378.up.railway.app/play/root-rumble/.
 
-    npx @railway/cli up --service root-rumble
+The game also has a Railway service of its own, `root-rumble`, which is switched off. It is not connected to this repo, so a push does not start it. To bring it back, run `npx @railway/cli up`, or add a `source` to `.railway/railway.ts` and apply it.
 
-That restarts the server and ends running matches, so do it between games. `.railway/railway.ts` holds the build and health check settings. After changing it, run `railway config plan`, then `railway config apply`. Limits such as `MAX_ROOMS` are variables on Railway.
+`.railway/railway.ts` holds the build and health check settings. After changing it, run `npx @railway/cli config plan`, then `npx @railway/cli config apply`. Limits such as `MAX_ROOMS` are variables on Railway.
 
 Measured there with 10 full gardens (240 people): 850 MB of memory, 15 Mbit/s out, and brief hiccups when all ten matches start at once. It is set to `MAX_ROOMS=10` and `LATE_LIMIT=25`.
 
