@@ -1,0 +1,13 @@
+import type { ThemeId } from '../../levels/types';
+import type { Theme } from '../kit';
+import { beanstalk } from './beanstalk';
+import { breakfast } from './breakfast';
+import { garden } from './garden';
+import { kitchen } from './kitchen';
+import { patch } from './patch';
+import { pond } from './pond';
+import { salad } from './salad';
+import { soup } from './soup';
+import { sunny } from './sunny';
+import { windmill } from './windmill';
+export const THEMES: Record<ThemeId, Theme> = { garden, kitchen, windmill, pond, breakfast, salad, patch, sunny, soup, beanstalk };

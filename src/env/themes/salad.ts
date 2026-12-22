@@ -1,0 +1,48 @@
+import { Batch, blend, type C } from '../batch';
+import type { Theme } from '../kit';
+import { roundTree } from '../props';
+import { farGlow, farLights, ridge } from './common';
+
+const G = -20; // table top; the bowl's inside bottom is just above it
+/** Outdoor garden lunch: the course sits in the middle of a huge wooden bowl of salad. */
+export const salad: Theme = {
+  sky: { top: '#58a9d8', mid: '#a6dbe6', low: '#eef4cf', ground: '#a5c56a', midAt: 0.35, glow: '#7a6a30', disc: '#fff4c8', discPower: 8, clouds: { lit: '#ffffff', shade: '#cfdfe4', cover: 0.36, scale: 0.9, flat: 0.25, seed: 2 } },
+  sun: { dir: [0.42, 0.8, 0.42], color: '#fff1c8', power: 3.3 }, fill: { sky: '#d2efe8', ground: '#8fb04a', power: 0.8 }, rim: { dir: [-0.5, 0.4, -0.75], color: '#d6f0b0', power: 0.85 },
+  fog: { color: '#e2edbf', near: 150, far: 520 }, env: 0.36, blur: 0.02, res: 512, exposure: 0.95,
+  far(k) {
+    farLights(k, { key: { dir: [0.42, 0.7, 0.42], color: '#fff0c0', power: 2.8, size: 520 }, ambient: ['#dcf2dc', 1.6] }); ridge(k, 700, 30, 26, 2, '#cfe08a', '#8fbf62');
+    for (let i = 0; i < 46; i++) { const a = (i / 46) * 6.283 + k.rng.range(-0.05, 0.05), r = k.rng.range(330, 470); k.far.matte.in({ x: Math.sin(a) * r, y: -110, z: -Math.cos(a) * r }, () => roundTree(k.far.matte, k.rng.range(170, 250), ['#5f9a42', '#86b848', '#4a8a4a', '#a3c050'][i % 4], i)); }
+    // pergola with vines and a string of lamps
+    const m = k.far.matte; for (const [x, z] of [[-230, -230], [230, -230], [-230, 230], [230, 230], [0, -260], [0, 260]]) m.box(15, 300, 15, '#e8d2a4', { x, y: -130, z }); for (const z of [-230, 230]) m.box(520, 14, 16, '#f0dcb0', { y: 158, z }); for (let i = -5; i <= 5; i++) m.box(9, 12, 540, '#d9bd88', { x: i * 48, y: 172 });
+    for (let i = 0; i < 240; i++) { const s = i % 4, u = k.rng.range(-250, 250), p = s < 2 ? { x: u, z: s ? 230 : -230 } : { x: s === 2 ? -230 : 230, z: u }; k.far.leaf.leaf(k.rng.range(20, 34), 18, '#4f8f3a', { ...p, y: 160 + k.rng.range(-16, 16), ry: i * 2.4, rx: 0.9 }, { bend: 0.6, tipC: '#b5d85a', seg: 3 }); }
+    for (let i = 0; i < 16; i++) { const a = (i / 16) * 6.283; farGlow(k, 13, 13, '#ffe6a0', 7, { x: Math.sin(a) * 210, y: 104 + 16 * Math.cos(a * 4), z: -Math.cos(a) * 210, ry: -a }); }
+  },
+  near(k) {
+    const S = k.near, r = k.rng;
+    k.ground(900, 900, { y: G - 5, z: 0 }, { rough: 0.7, env: 0.7, code: `float x=vWP.x/30.,id=floor(x),g=fbm(vec2(vWP.x*.6+id*9.,vWP.z*.03)); c=mix(vec3(.46,.55,.50),vec3(.66,.74,.66),h21(vec2(id,2.))*.5+g*.6); c=mix(c,vec3(.50,.31,.16),smoothstep(.62,.8,fbm(vec2(vWP.x*.3,vWP.z*.05)+id))*.7); c*=1.-.75*ln(x,.02);` });
+    // bowl
+    const prof: [number, number][] = [[0, -19.2], [30, -19], [42, -17], [56, -11], [68, -2], [75, 6], [78, 11.5], [80, 13], [82.5, 12.6], [83, 10.4], [78, 1], [68, -9], [54, -18.5], [40, -24], [36, -25]], b = new Batch(); b.lathe(prof, '#ffffff', {}, { seg: 80 });
+    k.mesh(b, k.mat({ double: true, rough: 0.5, env: 0.9, code: `float a=atan(vWP.x,vWP.z),R=length(vWP.xz); float g=fbm(vec2(a*9.+sin(vWP.y*.25)*.5,vWP.y*.35+R*.05)),l=vn(vec2(a*60.,vWP.y*.6+R*.12)); float st=floor(a*4.+.3*g); c=mix(vec3(.42,.19,.065),vec3(.70,.38,.15),g*.7+h21(vec2(st,1.))*.35); c*=.82+.3*l; c*=mix(.55,1.,smoothstep(-20.,-2.,vWP.y)); rgh=.7+.6*l;` }), {}, { receive: true });
+    const wall = (R: number) => { for (let i = 0; i < 8; i++) { const [r0, y0] = prof[i], [r1, y1] = prof[i + 1]; if (R <= r1) return y0 + ((y1 - y0) * (R - r0)) / (r1 - r0); } return 12; };
+    // frilly lettuce, piled against the wall
+    const frill = (len: number, w: number, lo: C, hi: C, seed: number) => { const g = new Batch(); for (const s of [-0.5, 0, 0.5]) g.leaf(len * (1 - Math.abs(s) * 0.3), w * 0.62, lo, { ry: s * 0.9, y: Math.abs(s) * 0.6 }, { bend: -0.7, cup: 0.5 + Math.abs(s), tipC: hi, seg: 7, tip: 1.3 }); for (let i = 0; i < 13; i++) { const a = (i / 12 - 0.5) * 2.2; g.leaf(len * 0.34, w * 0.3, blend(lo, hi, 0.6), { x: Math.sin(a) * w * 0.52, z: len * (0.5 + 0.42 * Math.cos(a)), y: len * 0.2 * Math.cos(a) + Math.sin(i * 2 + seed) * 0.8, ry: a, rx: -0.7 + 0.5 * Math.sin(i * 2.6 + seed) }, { bend: 0.9, cup: 0.7, tipC: hi, seg: 4 }); } g.tube([[0, 0.3, 0], [0, 1.2, len * 0.4], [0, 3.4, len * 0.8]], w * 0.05, w * 0.015, '#eaf5b8', {}, { sides: 6 }); return g; };
+    const leafM = k.mat({ double: true, rough: 0.55 }); [['#3f8a1f', '#a9d63f'], ['#256b26', '#6fb336'], ['#5a1840', '#b03065']].forEach(([lo, hi], j) => { const n = j === 2 ? 14 : 24; k.many(frill(22, 17, lo, hi, j), leafM, Array.from({ length: n }, (_, i) => { const a = (i / n) * 6.283 + j * 1.1 + r.range(-0.1, 0.1), R = r.range(j === 1 ? 32 : 40, 58); return { x: Math.sin(a) * R, z: Math.cos(a) * R, y: wall(R) + r.range(0.6, 3), ry: a + r.range(-0.7, 0.7), rx: r.range(-0.75, -0.3), rz: r.range(-0.3, 0.3), s: r.range(0.8, 1.35) }; })); });
+    // chunky toppings
+    const T = (n: number, r0: number, r1: number, up: number, s: [number, number], tilt = 0.7) => Array.from({ length: n }, (_, i) => { const a = i * 2.399 + r0, R = r.range(r0, r1); return { x: Math.sin(a) * R, z: Math.cos(a) * R, y: wall(R) + up, ry: a + Math.PI + r.range(-0.5, 0.5), rx: tilt * ((R - 24) / 34) + r.range(-0.15, 0.15), rz: r.range(-0.25, 0.25), s: r.range(...s) }; });
+    const glossy = k.mat({ rough: 0.3 }), matte = k.mat({ rough: 0.75 }); let g = new Batch();
+    g.lathe([[0, -3.4], [3, -3], [5.4, -1], [5.7, 1.2]], '#d8281f', {}, { seg: 22 }); g.lathe([[5.7, 1.2], [5.3, 1.7], [4.8, 1.75]], '#e8432e', {}, { seg: 22 }); g.cyl(4.85, 4.85, 0.2, '#f77a52', { y: 1.5 }, { seg: 22 }); for (let i = 0; i < 5; i++) g.ball(1.2, '#ffc56a', { x: Math.sin(i * 1.257) * 3, z: Math.cos(i * 1.257) * 3, y: 1.6, sy: 0.3, sz: 1.3, ry: i * 1.257 }, { seg: 8 }); k.many(g, glossy, T(13, 34, 62, 4.6, [0.9, 1.4]));
+    g = new Batch(); g.lathe([[0, 0], [5.4, 0], [5.8, 0.3], [5.8, 1.5], [5.4, 1.8]], '#2f7a35', {}, { seg: 24 }); g.cyl(5.3, 5.3, 0.2, '#dff2a5', { y: 1.72 }, { seg: 24 }); g.ring(3.4, 0.35, '#b9dc7a', { y: 1.85, sy: 0.4 }, { seg: 20 }); for (let i = 0; i < 8; i++) g.ball(0.6, '#fff8d8', { x: Math.sin(i * 0.785) * 2.3, z: Math.cos(i * 0.785) * 2.3, y: 1.95, sy: 0.4, sz: 1.6, ry: i * 0.785 }, { seg: 6 }); k.many(g, glossy, T(24, 28, 66, 2.4, [0.85, 1.35]));
+    g = new Batch(); g.lathe([[0, 0], [4, 0], [4.3, 0.25], [4.3, 0.75], [4, 1]], '#e0356a', {}, { seg: 22 }); g.cyl(3.85, 3.85, 0.15, '#fff6f0', { y: 0.92 }, { seg: 22 }); g.ring(2.4, 0.12, '#f6d5dc', { y: 1.08 }, { seg: 20 }); k.many(g, glossy, T(22, 28, 60, 3.2, [0.8, 1.3]));
+    g = new Batch(); g.box(6, 6, 6, '#c98542', { y: -3 }, { r: 1, to: '#eab66c' }); g.box(6.1, 4.2, 4.2, '#f3cd8a', { y: -2.1 }, { r: 0.6 }); g.box(4.2, 4.2, 6.1, '#f3cd8a', { y: -2.1 }, { r: 0.6 }); k.many(g, matte, T(16, 30, 60, 4.4, [0.8, 1.25], 1.4));
+    g = new Batch(); g.ring(2.4, 1.5, '#3a2f3f', { sy: 1.25 }, { seg: 16 }); k.many(g, glossy, T(15, 28, 58, 3, [0.8, 1.2], 1.2)); g = new Batch(); g.ring(6, 0.55, '#b0468f', { sy: 1.6 }, { seg: 30 }); g.ring(5.35, 0.42, '#f6e2f0', { sy: 1.7 }, { seg: 30 }); k.many(g, glossy, T(12, 30, 60, 5, [0.8, 1.2], 1.0));
+    // servers resting on the rim, and the rest of the table
+    for (const [a, fork] of [[0.7, 0], [2.5, 1]]) S.in({ x: Math.sin(a) * 58, y: -9, z: -Math.cos(a) * 58, ry: -a + Math.PI, rx: 0.7 }, () => { S.matte.tube([[0, 0, 0], [0, 34, 1], [0, 72, 5]], 2.3, 3, '#b9743c', {}, { sides: 10, to: '#d9995a' }); if (fork) for (let i = -2; i <= 2; i++) S.matte.box(2, 15, 1.6, '#c98549', { x: i * 3, y: -13 }, { r: 0.6 }); S.matte.ball(9, '#c98549', { y: -2, sy: fork ? 0.6 : 1.4, sz: 0.3 }, { seg: 16 }); });
+    const Y = G - 5, sh = (x: number, z: number, R: number, h: number) => k.shade(x, Y, z, R, h, 0.5); k.shade(0, Y, 0, 62, 22, 0.75);
+    S.in({ x: -96, y: Y, z: -96 }, () => { S.gloss.lathe([[0, 0], [15, 0], [16, 2], [16, 40], [13, 50], [5.4, 60], [4.6, 74]], '#7a9a2c', {}, { ao: 0.45, to: '#c5cf4a', seg: 32 }); S.matte.cyl(4.8, 5.4, 9, '#c98d53', { y: 73 }, { seg: 20 }); S.matte.lathe([[16.2, 12], [16.4, 12.4], [16.4, 34], [16.2, 34.4]], '#fff1d0', {}, { seg: 32 }); }); sh(-96, -96, 18, 60);
+    S.in({ x: 104, y: Y, z: -82 }, () => { S.matte.lathe([[0, 0], [14, 0], [15, 3], [10, 10], [8, 20], [11, 30], [9, 40], [6, 42]], '#8f5a34', {}, { ao: 0.3, to: '#b9743c', seg: 28 }); S.matte.lathe([[7, 42], [11, 46], [11, 54], [5, 61], [0, 62]], '#8f5a34', {}, { seg: 28 }); S.metal.ball(3.6, '#d9b04a', { y: 64 }, { seg: 14 }); }); sh(104, -82, 14, 50);
+    S.in({ x: 110, y: Y, z: 70, ry: 0.4 }, () => { for (let i = 0; i < 3; i++) S.gloss.ball(17, ['#ffd84a', '#ffcf3a', '#b5d84a'][i], { x: (i - 1) * 27, y: 15, z: (i % 2) * 18, sz: 1.2 }, { seg: 20, ao: 0.3 }); }); sh(110, 70, 34, 20); S.in({ x: -112, y: Y, z: 74, ry: 0.5 }, () => { S.matte.box(70, 4, 46, '#c98d53', {}, { r: 1.6 }); for (let i = 0; i < 5; i++) S.matte.lathe([[0, 0], [15, 0], [17, 4], [15, 26], [8, 30], [0, 30]], '#d9964a', { x: -22 + i * 11, y: 18, z: 0, rz: Math.PI / 2, s: 0.8, ry: 0.1 * i }, { seg: 22, to: '#eab66c' }); }); sh(-112, 74, 34, 14);
+    for (const [x, z, c] of [[0, -150, '#5a9aa6'], [0, 152, '#e4572e']] as const) { S.in({ x, y: Y, z }, () => { S.gloss.lathe([[20, 0], [24, 0.4], [46, 6], [48, 7], [46, 7.4], [24, 2], [0, 1.8]], '#fffaf0', {}, { seg: 48 }); S.gloss.ring(46.5, 1, c, { y: 6.8 }, { seg: 48 }); }); sh(x, z, 48, 4); }
+    for (let i = 0; i < 4; i++) { const a = 0.4 + i * 1.6; k.ray([70 + Math.sin(a) * 40, 110, 70 + Math.cos(a) * 40], [Math.sin(a) * 40, -14, Math.cos(a) * 40], 9, 22, 0.075); }
+    k.sprites(90, `p=wrap3(s.xyz*vec3(60.,34.,60.)+vec3(uT*.4+sin(uT*.3+i),sin(uT*.3+i*2.)*1.4,uT*.2),vec3(60.,34.,60.)); r=.04+.07*s.w; k=vec4(1.,.97,.7,.45+.35*sin(uT*1.1+i));`, { add: true });
+  },
+};

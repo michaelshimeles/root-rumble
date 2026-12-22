@@ -1,0 +1,13 @@
+// node scripts/shot-online.mjs <port> <outdir>: screenshots of a garden with guests, then the match with name tags and emotes.
+import { chromium } from 'playwright';
+import WebSocket from 'ws';
+const [port, out] = process.argv.slice(2), src = await (await import('node:fs/promises')).readFile('src/net/protocol.ts', 'utf8'), V = +src.match(/VERSION = (\d+)/)[1];
+const b = await chromium.launch({ args: ['--no-sandbox', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--mute-audio'] }), p = await b.newPage({ viewport: { width: 1280, height: 720 } }), errs = []; p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => m.type() === 'error' && errs.push(m.text()));
+await p.addInitScript(() => localStorage.setItem('rr.settings', JSON.stringify({ name: 'Michael', quality: 'medium' })));
+await p.goto(`http://localhost:${port}/?noscale`); await p.waitForFunction(() => window.__app?.levels.length === 10, null, { timeout: 40000 }); await p.waitForTimeout(800); await p.screenshot({ path: `${out}/1-menu.png` });
+await p.evaluate(() => window.__app.online.open()); await p.waitForFunction(() => window.__app.online.client.status === 'on'); await p.waitForTimeout(700); await p.screenshot({ path: `${out}/2-home.png` });
+await p.evaluate(() => window.__app.online.create()); await p.waitForFunction(() => window.__app.online.room); const code = await p.evaluate(() => window.__app.online.room.code), guests = [];
+for (const [name, veggie, hat] of [['PixelPete', 'carrot', 'whisk'], ['さくら', 'turnip', 'none'], ['chat_goblin', 'onion', 'teacup'], ['Noor', 'pumpkin', 'strawhat'], ['Big Dave', 'potato', 'acorn'], ['lil beet', 'beet', 'mushroom']]) { const w = new WebSocket(`ws://localhost:${port}/ws`); await new Promise((r) => w.on('open', r)); w.send(JSON.stringify({ t: 'hello', v: V, name, look: { veggie, hue: 0.3, hat, face: 'happy', top: 'leafy' } })); w.send(JSON.stringify({ t: 'join', code })); guests.push(w); }
+await p.waitForFunction(() => window.__app.online.room.members.length === 7); await p.waitForTimeout(900); await p.screenshot({ path: `${out}/3-garden.png` });
+await p.evaluate(() => window.__app.online.opts({ mode: 'pond' })); await p.waitForTimeout(200); await p.evaluate(() => window.__app.online.start()); await p.waitForFunction(() => window.__app.online.match?.round.phase === 'play', null, { timeout: 40000 }); [0, 1, 4, 5].forEach((n, i) => guests[i].send(JSON.stringify({ t: 'emote', n }))); await p.waitForTimeout(700); await p.screenshot({ path: `${out}/4-match.png` });
+console.log(errs.length ? 'ERRORS ' + [...new Set(errs)].join(' | ') : 'no errors'); for (const w of guests) w.close(); await b.close();
