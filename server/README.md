@@ -100,7 +100,8 @@ The log has one JSON object per line and a `stats` line every minute. It holds n
 ## House rules
 
 - The person who opens a garden with a code is its host. If the host drops out, somebody else takes over after 15 seconds, and the host gets the job back on return.
-- A dropped player keeps the seat for 60 seconds. A bot plays for them after 2.5 seconds of silence.
+- A dropped player keeps the seat for 60 seconds. A bot plays for them after 2.5 seconds of silence. In a garden without bots their
+  vegetable stands still instead, and it is out after 20 seconds.
 - Open gardens have no host and start by themselves after 20 seconds.
 - A garden holds 60 people and 24 play at a time. Whoever has waited longest plays next.
 - A person the host throws out cannot come back to that garden. The server also blocks other faces from the same address for 10 minutes, unless they sat in the garden before or somebody still in it shares the address.

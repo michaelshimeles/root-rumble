@@ -130,7 +130,7 @@ export class Character {
     this.wasJump = inp.jump; this.wasDive = inp.dive;
     const busy = this.mode !== 'run' && this.mode !== 'plant';
     this.buffer = jumpEdge ? (busy ? 0.3 : T.buffer) : this.buffer - dt;
-    this.diveBuf = diveEdge ? (busy || this.diveCd > 0 ? 0.3 : T.buffer) : this.diveBuf - dt;
+    this.diveBuf = diveEdge ? (busy || this.diveCd > 0 ? 0.5 : T.buffer) : this.diveBuf - dt; // longer than the cooldown, or a press during a slide would run out just before it could fire
     if (!inp.plant) this.plantLock = false;
 
     // --- what are we standing on

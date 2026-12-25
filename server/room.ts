@@ -1,5 +1,5 @@
 import type { LevelDef } from '../src/levels/types';
-import { FIELD, SEATS, type Member, type RoomInfo, type RoomOpts, type ToClient } from '../src/net/protocol';
+import { enough, FIELD, SEATS, type Member, type RoomInfo, type RoomOpts, type ToClient } from '../src/net/protocol';
 import { Game, type Match, type Person, type Stage } from './game';
 export type { Match, Person } from './game';
 
@@ -66,10 +66,10 @@ export class Room implements Stage {
     if (o?.online) this.host = o.pid; else if (!h || (!h.online && this.now() - h.leftAt > HOST_GRACE)) this.host = this.people.find((x) => x.online)?.pid ?? h?.pid ?? this.people[0]?.pid ?? 0;
     if (this.host !== was) this.dirty = true;
   }
-  /** Open gardens start by themselves as long as somebody is there. */
+  /** Open gardens start by themselves as long as there is somebody to play with. */
   private arm() {
     if (!this.open || this.game) return; const n = this.here, s = (x: number) => this.now() + x * 1000 * this.pace, was = this.startAt;
-    if (!n) this.startAt = 0; else if (!this.startAt) this.startAt = s(PUBLIC_WAIT); if (n >= FIELD) this.startAt = Math.min(this.startAt, s(FULL_WAIT)); if (this.startAt !== was) this.dirty = true;
+    if (n < enough(this.opts)) this.startAt = 0; else if (!this.startAt) this.startAt = s(PUBLIC_WAIT); if (n >= FIELD) this.startAt = Math.min(this.startAt, s(FULL_WAIT)); if (this.startAt !== was) this.dirty = true;
   }
 
   info(): RoomInfo {
@@ -96,7 +96,7 @@ export class Room implements Stage {
   /** Who plays next: never-played first, then whoever has waited longest, then whoever has played least, then whoever came first. */
   turns(): Person[] { const of = (s: Seat) => this.played.get(s.p.pid) ?? { last: 0, n: 0 }; return [...this.seats.values()].filter((s) => s.p.online).sort((a, b) => of(a).last - of(b).last || of(a).n - of(b).n || a.joined - b.joined).slice(0, FIELD).map((s) => s.p); }
   start(): boolean {
-    if (this.game) return false; const field = this.turns(); if (!field.length) return false; this.startAt = 0; this.games++; for (const p of field) this.played.set(p.pid, { last: this.games, n: (this.played.get(p.pid)?.n ?? 0) + 1 });
+    if (this.game) return false; const field = this.turns(); if (field.length < enough(this.opts)) return false; this.startAt = 0; this.games++; for (const p of field) this.played.set(p.pid, { last: this.games, n: (this.played.get(p.pid)?.n ?? 0) + 1 });
     this.startedAt = this.now(); this.field = field; this.awake.clear(); try { this.game = this.launch(this, field, (Math.random() * 1e9) | 0); } catch (e) { this.crash(e); return false; }
     this.onEvent('game_start', { people: field.length, watching: this.size - field.length, fill: this.opts.fill, mode: this.opts.mode }); this.flush(); return true;
   }

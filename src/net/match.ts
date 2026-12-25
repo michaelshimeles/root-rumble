@@ -18,10 +18,13 @@ export class NetMatch {
   private lastFix = { x: NaN, y: 0, z: 0, at: 0 }; private awayUntil = 0;
   /** runs before every simulation step (autopilot) */
   beforeStep: (() => void) | null = null;
+  /** the server put us somewhere else. yaw: which way to look now, null for a small nudge that should not turn anybody's view */
+  onPlaced: ((yaw: number | null) => void) | null = null;
   constructor(private link: Link, public info: RoundInfo, def: LevelDef, pid: number) {
     this.myId = info.field.find((e) => e.pid === pid)?.id ?? -1;
     this.round = new MirrorRound(def, info.field.map((e) => ({ id: e.id, name: e.name, isBot: !e.pid, skill: 0.5 })), info.quota, info.seed, this.myId, info.start);
-    const R = this.round, w = R.level.world; this.mismatch = w.colliders.length !== info.colliders;
+    const R = this.round, w = R.level.world; if (R.me && this.startsIn < 0) link.send({ t: 'where' }); // the race is on already: after a refresh we may be far from the start
+    this.mismatch = w.colliders.length !== info.colliders;
     w.onTackle = (a, b, nx, nz) => {
       if (a !== R.me || R.phase !== 'play') return;
       if (this.struck.has(b.id)) return; this.struck.add(b.id);
@@ -36,7 +39,7 @@ export class NetMatch {
     this.hear(); const R = this.round, me = R.me, now = this.link.serverNow(), goal = (now - this.info.t0) / TICK_MS, ahead = Math.max(0, dt / STEP), gap = goal - this.cursor - ahead;
     // a small clock error is walked off at a few percent of game speed, which nobody can see; a hitch or a long gap is skipped
     if (this.cursor < 0 || Math.abs(gap) > JUMP || (dt > 0.09 && gap > 2)) this.cursor = Math.max(this.cursor, goal, 0);
-    else { const r = Math.min(0.35, 0.04 + Math.max(0, Math.abs(gap) - 1.5) * 0.05) * ahead; this.cursor += ahead + clamp(gap, -r, r); }
+    else { const r = Math.min(0.35, 0.04 + Math.max(0, Math.abs(gap) - 1.5) * 0.05) * ahead; this.cursor += ahead + (Math.abs(gap) < 0.5 ? 0 : clamp(gap, -r, r)); } // less than half a step is noise, and following it would only ripple
     const to = Math.floor(this.cursor), late = to - R.tick;
     if (late > GONE && R.phase === 'play' && me && !me.finished && !me.eliminated && !R.away && R.replaced) { R.away = me.remote = true; this.awayUntil = now + 1500; }
     if (R.away && (now > this.awayUntil || !R.replaced)) this.wake();
@@ -64,7 +67,8 @@ export class NetMatch {
     } else if (m.t === 'fix' && me && !me.finished && !me.eliminated) {
       // reports already under way when the server overruled us are refused too, each with the same answer
       const f = this.lastFix, now = this.link.serverNow(); if (f.x === m.x && f.y === m.y && f.z === m.z && now - f.at < 1500 && !R.away) return; this.lastFix = { x: m.x, y: m.y, z: m.z, at: now };
-      this.wake(); me.reset(me.pos.set(m.x, m.y, m.z), m.yaw); me.checkpoint = Math.max(me.checkpoint, m.cp); me.active = true; me.lost = false;
+      const far = Math.hypot(m.x - me.pos.x, m.y - me.pos.y, m.z - me.pos.z), anew = R.away || far > 5;
+      this.wake(); me.reset(me.pos.set(m.x, m.y, m.z), m.yaw); me.checkpoint = Math.max(me.checkpoint, m.cp); me.active = true; me.lost = false; if (anew || far > 1.5) this.onPlaced?.(anew ? m.yaw : null);
     }
   }
 }

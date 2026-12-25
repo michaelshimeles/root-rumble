@@ -7,6 +7,9 @@
   who stood where must be sent: register it with `b.sync(get, set)` (see `src/kit/level.ts`, examples in `src/kit/parts.ts`).
 - Dives are judged by whoever simulates the diver (`World.onTackle`), then sent through the server to the victim.
 - A silent or departed player is played by a bot until it returns. Late joiners fast-forward the level and watch.
+- With `fill: 0` there are no bots at all: a silent player's body stands still (`Round.toIdle`), and whoever leaves or stays away for
+  20 s is out (`Round.leave`). Such a garden needs two people to start, and quick play keeps the two kinds of open garden apart.
+- A page that is refreshed during a race builds it from the start line, so it asks the server where it is (`where`) before it reports.
 
 | File | Job |
 |---|---|

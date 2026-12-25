@@ -269,9 +269,9 @@ describe('camera', () => {
     for (let t = 0; t < sec; ) { const dt = o.even ? DT : g.pick([1 / 144, 1 / 60, 1 / 60, 1 / 45, 1 / 30]); t += dt; acc += dt; while (acc >= DT) { r.run(DT, ctl); acc -= DT; } at.lerpVectors(c.prev, c.pos, acc / DT); cam.update(at, o.yaw ?? 0, o.pitch ?? 0.42, r.L.world, dt, speed(c)); each?.(cam, dt, at); }
     return cam;
   };
-  it('holds the runner steady on screen with uneven frame times, and leads a little', () => {
+  it('holds the runner steady in the middle of the screen with uneven frame times', () => {
     const r = new Rig((b) => b.floor(0, -100, 12, 300)), c = r.add(); let t = 0, lo = 9, hi = -9; film(r, c, 4, fwd, {}, (cam, dt, at) => { t += dt; if (t > 2) { const z = cam.focus.z - at.z; lo = Math.min(lo, z); hi = Math.max(hi, z); } });
-    expect(hi - lo).toBeLessThan(0.03); expect(hi).toBeLessThan(-0.3);
+    expect(hi - lo).toBeLessThan(0.03); expect(Math.max(Math.abs(hi), Math.abs(lo))).toBeLessThan(0.05);
   });
   it('rides platforms and climbs kerbs without shaking', () => {
     const smoothness = (r: Rig, c: Character, ctl: Ctl) => { const p: Vector3[] = []; film(r, c, 5, ctl, { even: true }, (cam) => p.push(cam.cam.position.clone())); let j = 0; for (let i = 60; i < p.length; i++) j = Math.max(j, p[i].clone().addScaledVector(p[i - 1], -2).add(p[i - 2]).length()); return j; };
