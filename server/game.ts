@@ -47,7 +47,7 @@ const DEFY_MS = 4000, LOCK_MS = 3000, FIX_EVERY = 700;
 const FLIGHTS = 3;
 /** every: ms between two tackles of the same victim. each: victims per dive. */
 const PAIR_MS = 700, HITS = { every: 300, burst: 4, refill: 900, each: 3 }, HIT_WAIT = 250;
-/** ms between two answers to "where am I", and answers per round: each one is a fresh start for the checks */
+/** ms between two answers to "where am I", and answers per round */
 const ASK_EVERY = 1500, ASKS = 8;
 const TICK_MS = STEP * 1000, _v = new Vector3();
 
@@ -103,7 +103,8 @@ export class Game implements Match {
   }
   private live(c: Character) { return !c.finished && !c.eliminated && this.round!.phase !== 'over'; }
   /** Somebody refreshed the page. The new one starts from the spawn point, so without an answer it would report itself back to the start. */
-  where(p: Person) { const q = this.pilots.get(p.pid), t = this.now(); if (!q || this.round?.phase !== 'play' || !this.live(q.c) || q.fresh || t < q.lockUntil || t - q.askedAt < ASK_EVERY || q.asked >= ASKS) return; q.askedAt = t; q.asked++; this.back(p, q); }
+  where(p: Person) { const q = this.pilots.get(p.pid), t = this.now(); if (!q || this.round?.phase !== 'play' || !this.live(q.c) || q.fresh || t < q.lockUntil || t - q.askedAt < ASK_EVERY || q.asked >= ASKS) return; q.askedAt = t; q.asked++;
+    if (!q.c.remote) this.back(p, q); else { q.heard = t; q.sampled = -1; this.fix(p, q); } } // the checks carry on as they were: asking must not buy anybody time in the air
   /** Hand a character back to its player. */
   private back(p: Person, q: Pilot) { const t = this.now(); this.round!.toRemote(q.c); q.heard = t + 6000; q.sampled = -1; this.fix(p, q, undefined, true); }
   /** Tell a player where it really is. */
