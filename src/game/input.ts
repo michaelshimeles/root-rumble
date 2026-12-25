@@ -1,6 +1,6 @@
 import type { Input } from '../physics/character';
 import { PAL } from '../art/palette';
-import { clamp, damp } from '../core/rng';
+import { clamp, damp, smooth, wrapAngle } from '../core/rng';
 
 type Act = 'jump' | 'dive' | 'plant';
 // no Ctrl here on purpose: Ctrl+W closes the tab
@@ -9,13 +9,21 @@ const PAD: Record<Act, number[]> = { jump: [0], dive: [2, 1], plant: [7, 5, 6] }
 const ACTS = ['jump', 'dive', 'plant'] as const;
 /** a tap counts for at least this long, so one that starts and ends between two frames is never lost */
 const TAP = 0.034, PITCH = 0.42;
+/** top speed (rad/s) at which the view comes round by itself. Much faster and it starts to weave with the thumb instead of following it. */
+const COME_ROUND = { keys: 1.8, thumb: 1.7 };
 const editable = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
 
 /** Keyboard + mouse, gamepad and touch, merged. */
 export class Controls {
   yaw = 0; pitch = PITCH; sensitivity = 1; invertY = false;
-  /** swing the camera in behind the runner once the player has left it alone for a while */
-  autoAlign = true;
+  /** the view may come round to where the runner is heading */
+  follow = true;
+  /** where the runner faces: Q, or a click of the right stick, swings the view in behind it */
+  facing = 0;
+  /** last time the player looked around, ms */
+  lookedAt = -1e9;
+  /** the mouse is being moved, but the browser only hands it over after a click */
+  onStray: (() => void) | null = null;
   /** the d-pad picks emotes online */
   dpadBusy = false;
   /** what the player used last */
@@ -23,14 +31,17 @@ export class Controls {
   private on = false; private away = false; private keys = new Set<string>(); private stale = new Set<string>(); private padWait = false;
   private mouse = 0; private drag = false; private skipMove = false; private hadLock = false; private retry = 0; private lastTouch = -1e9;
   private tap: Record<Act, number> = { jump: 0, dive: 0, plant: 0 }; private still = 0; private pad: TouchPad;
+  /** speed of the turn the view is making by itself, the side it goes to and for how long the stick has been there */ private turn = 0; private side = 0; private held = 0; /** how far it has come round in one unbroken push to the side */ private swept = 0; private swing = 0; private padSwing = false;
+  /** steers the view with the mouse */ private moused = false; private lastMove = 0; private stray = 0;
 
   constructor(private el: HTMLElement) {
-    this.pad = new TouchPad(el.parentElement ?? document.body, { look: (x, y) => this.look(x * 0.0052, y * 0.0044), press: (a) => { this.tap[a] = TAP; } });
+    this.pad = new TouchPad(el.parentElement ?? document.body, { look: (x, y) => this.look(x * 0.0085, y * 0.0055), press: (a) => { this.tap[a] = TAP; } });
     if (matchMedia('(hover: none) and (pointer: coarse)').matches) this.use('touch');
     addEventListener('keydown', (e) => {
       if (editable(e.target)) return; this.away = false; this.use('keys');
       if (this.on) {
         if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) e.preventDefault();
+        if (e.code === 'KeyQ' && !e.repeat) this.swing = 0.45;
         if (!e.repeat) for (const a of ACTS) if (KEYS[a].includes(e.code)) this.tap[a] = TAP;
       }
       if (!e.repeat) this.stale.delete(e.code); this.keys.add(e.code);
@@ -43,9 +54,12 @@ export class Controls {
     el.addEventListener('mousedown', (e) => this.mouseDown(e)); el.addEventListener('contextmenu', (e) => e.preventDefault());
     addEventListener('mouseup', (e) => { this.mouse &= ~(1 << e.button); this.drag = false; });
     addEventListener('mousemove', (e) => {
-      if (!this.on || !(this.locked || this.drag)) return; if (this.skipMove) { this.skipMove = false; return; }
-      const x = e.movementX, y = e.movementY; if (Math.abs(x) > 400 || Math.abs(y) > 400) return; // browsers report a bogus jump now and then
-      if (x || y) this.look(x * 0.0026, y * 0.0022);
+      if (!this.on) return; const x = e.movementX, y = e.movementY, far = Math.max(Math.abs(x), Math.abs(y));
+      if (!(this.locked || this.drag)) { if (this.device === 'keys' && 'requestPointerLock' in this.el && (this.stray += far) > 220) { this.stray = -1e9; this.onStray?.(); } return; }
+      if (this.skipMove) { this.skipMove = false; return; }
+      // browsers report a bogus jump now and then. A real flick builds up, a bogus one comes from nowhere.
+      const bogus = far > 400 && far > 6 * Math.max(20, this.lastMove); this.lastMove = far; if (bogus) return;
+      if (x || y) { this.moused = true; this.look(x * 0.0026, y * 0.0022); }
     });
     document.addEventListener('pointerlockchange', () => { this.skipMove = true; if (this.locked) { this.hadLock = true; clearTimeout(this.retry); this.retry = 0; } else { this.mouse = 0; this.drag = false; } });
     // after Esc browsers refuse a new lock for about a second; try once more then
@@ -53,7 +67,7 @@ export class Controls {
 
     addEventListener('pointerdown', (e) => {
       this.away = false; if (e.pointerType !== 'touch') return; this.lastTouch = performance.now(); const was = this.device; this.use('touch');
-      if (this.on && was !== 'touch' && e.target === el) this.pad.down(e); // the touch that revealed the pad already steers
+      if (e.target !== el) return; if (!this.on) this.pad.wait(e); else if (was !== 'touch') this.pad.down(e); // the touch that revealed the pad already steers
     });
     this.pad.root.addEventListener('mousedown', (e) => { if (performance.now() - this.lastTouch < 1200) return; this.use('keys'); this.mouseDown(e); });
   }
@@ -66,12 +80,16 @@ export class Controls {
       (document.activeElement as HTMLElement | null)?.blur?.(); // or Space would press the last menu button
       // a button still down from the menu must be let go before it counts; running keys may carry over
       for (const a of ACTS) for (const k of KEYS[a]) if (this.keys.has(k)) this.stale.add(k);
-      this.padWait = true; this.still = 0; if (this.hadLock && this.device === 'keys') { this.retry = 0; this.lock(); }
+      this.padWait = true; this.still = this.turn = this.held = this.swing = 0; if (this.hadLock && this.device === 'keys') { this.retry = 0; this.lock(); }
     } else { this.mouse = 0; this.drag = false; this.tap.jump = this.tap.dive = this.tap.plant = 0; clearTimeout(this.retry); this.retry = 0; }
     this.pad.show(on && this.device === 'touch');
   }
+  /** the runner is out of the race: nothing left to press, the whole screen looks around */
+  watching(on: boolean) { this.pad.watch(on); }
+  /** Cut the view to a direction. */
+  face(yaw: number) { this.yaw = yaw; this.turn = this.held = this.swing = 0; }
   look(dx: number, dy: number) {
-    this.still = 0; this.yaw -= dx * this.sensitivity; this.pitch = clamp(this.pitch + dy * this.sensitivity * (this.invertY ? -1 : 1), -0.25, 1.3);
+    this.still = this.turn = this.swing = 0; this.lookedAt = performance.now(); this.yaw -= dx * this.sensitivity; this.pitch = clamp(this.pitch + dy * this.sensitivity * (this.invertY ? -1 : 1), -0.25, 1.3);
   }
   /** camera-relative -> world */
   read(dt: number): Input {
@@ -86,6 +104,7 @@ export class Controls {
     if (g) {
       const [lx, ly] = stick(g.axes[0], g.axes[1]), [rx, ry] = stick(g.axes[2], g.axes[3]), b = (i: number) => !!g.buttons[i] && (g.buttons[i].pressed || g.buttons[i].value > 0.35);
       x += lx; y += -ly; if (!this.dpadBusy) { x += +b(15) - +b(14); y += +b(12) - +b(13); } const r = Math.hypot(rx, ry); if (r > 0) this.look(rx * r * 3.4 * dt, ry * r * 2.3 * dt);
+      if (b(11) && !this.padSwing) this.swing = 0.45; this.padSwing = b(11);
       const any = ACTS.some((a) => PAD[a].some(b)); if (!any) this.padWait = false; if (!this.padWait) for (const a of ACTS) if (PAD[a].some(b)) out[a] = true;
       if (any || lx || ly || r) this.use('pad');
     }
@@ -97,13 +116,22 @@ export class Controls {
     return { mx: x * c - y * s, mz: -x * s - y * c, ...out };
   }
 
-  /** Turn toward where the runner is heading. Mouse players look for themselves, so it waits longest and turns slowest for them. */
+  /**
+   * Bring the view round to where the runner is heading, the way something towed swings in behind. Nobody can steer into what they
+   * cannot see, least of all on a phone held upright. It starts and stops softly, leaves small corrections and running at the camera
+   * alone, and waits after the player has looked around: a moment for a thumb, long for a mouse, whose owner means the angle they hold.
+   */
   private align(x: number, y: number, dt: number) {
-    const keys = this.device === 'keys', wait = keys ? 2.2 : 0.9; this.still += dt;
-    const l = Math.hypot(x, y); if (!this.autoAlign || this.still < wait || l < 0.3 || this.pad.looking) return;
-    const side = Math.atan2(x, y); if (Math.abs(side) > 2.4) return; // running at the camera: leave it
-    const ease = clamp((this.still - wait) / 1.2, 0, 1); this.yaw -= Math.sin(clamp(side, -Math.PI / 2, Math.PI / 2)) * l * (keys ? 0.55 : 0.95) * ease * dt;
-    if (!keys) this.pitch = damp(this.pitch, PITCH, 0.5 * ease, dt);
+    const keys = this.device === 'keys', l = Math.hypot(x, y), to = Math.atan2(x, y), a = Math.abs(to), side = Math.sign(to); this.still += dt; if (this.still > 30) this.moused = false;
+    if (this.swing > 0) { this.swing -= dt; this.turn = 0; this.yaw += wrapAngle(this.facing - this.yaw) * (1 - Math.exp(-12 * dt)); return; }
+    const wait = keys ? (this.moused ? 6 : 0) : 0.4, on = this.follow && !this.pad.looking && this.still >= wait, push = on && l >= 0.3;
+    // keys know no half measures, so a quick side step only counts once the key stays down
+    const was = this.side; this.held = push && side === was ? this.held + dt : 0; this.side = side; const ease = smooth((this.still - wait) / 0.5), sure = keys ? smooth(this.held / 0.5) : 1;
+    // a corner ends with the stick pointing ahead again. Somebody who keeps it at the side wants to go sideways, not round in a circle
+    this.swept = push && side === was && a > 0.52 ? this.swept + Math.abs(this.turn) * dt : 0; const corner = 1 - smooth((this.swept - 1.6) / 0.7);
+    const want = push ? -side * (keys ? COME_ROUND.keys : COME_ROUND.thumb) * smooth((a - 0.05) / 0.45) * Math.sin(Math.min(a, Math.PI / 2)) * (1 - smooth((a - 2.1) / 0.75)) * l * ease * sure * corner : 0;
+    this.turn = damp(this.turn, want, !on ? 25 : want * this.turn >= 0 && Math.abs(want) > Math.abs(this.turn) ? 6 : 16, dt); this.yaw += this.turn * dt;
+    if (!keys && push) this.pitch = damp(this.pitch, PITCH, 0.5 * ease, dt);
   }
   private get locked() { return document.pointerLockElement === this.el; }
   private use(d: 'keys' | 'pad' | 'touch') { if (d === this.device) return; this.device = d; this.pad.show(this.on && d === 'touch'); }
@@ -127,7 +155,7 @@ export class Controls {
 function stick(x = 0, y = 0): [number, number] { const l = Math.hypot(x, y); if (l < 0.16) return [0, 0]; const k = Math.min(1, (l - 0.16) / 0.78) / l; return [x * k, y * k]; }
 
 // ---------- touch ----------
-type Finger = { id: number; kind: 'stick' | 'look' | 'act'; act?: Act; x: number; y: number };
+type Finger = { id: number; kind: 'stick' | 'look' | 'act'; act?: Act; x: number; y: number; /** a look finger: when it last went anywhere, and how far it has crept since */ at?: number; crept?: number };
 interface TouchHooks { look(dx: number, dy: number): void; press(a: Act): void }
 
 const svg = (d: string) => `<svg viewBox="0 0 48 48" aria-hidden="true">${d}</svg>`;
@@ -139,8 +167,9 @@ const ICON: Record<Act, string> = {
 };
 const CSS = `
 .rr-touch{position:absolute;inset:0;display:none;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;
---b:clamp(54px,17vmin,88px);--r:max(18px,env(safe-area-inset-right));--l:max(18px,env(safe-area-inset-left));--d:max(18px,calc(env(safe-area-inset-bottom) + 6px))}
+--b:clamp(54px,17vmin,88px);--sb:max(var(--sab,0px),env(safe-area-inset-bottom,0px));--r:max(18px,var(--sar,0px),env(safe-area-inset-right,0px));--l:max(18px,var(--sal,0px),env(safe-area-inset-left,0px));--d:max(18px,calc(var(--sb) + 6px))}
 .rr-touch.tp-on{display:block}
+.rr-touch.tp-watch>*{display:none!important}
 .rr-touch>.tp-b,.rr-touch>.tp-ring{position:absolute;box-sizing:border-box;border-radius:50%}
 .rr-touch .tp-b{width:var(--w);height:var(--w);background:var(--f);border:3px solid ${PAL.ink};box-shadow:3px 5px 0 rgba(43,33,24,.36);transition:transform .16s cubic-bezier(.3,1.7,.5,1),filter .16s;display:grid;place-items:center;color:${PAL.cream}}
 .rr-touch .tp-b::before{content:"";position:absolute;inset:5%;border:2px solid var(--rim,${PAL.cream});border-radius:50%;opacity:.9}
@@ -156,16 +185,19 @@ const CSS = `
 .rr-touch .tp-knob{position:absolute;left:50%;top:50%;width:47%;height:47%;margin:-23.5%;box-sizing:border-box;border-radius:50%;border:3px solid ${PAL.ink};background:${PAL.radish};box-shadow:1px 3px 0 rgba(43,33,24,.4)}
 .rr-touch .tp-knob::before{content:"";position:absolute;inset:26%;border-radius:0 100% 0 100%;background:${PAL.sprout};border:2px solid ${PAL.ink}}
 .rr-touch .tp-knob::after{content:"";position:absolute;left:15%;top:11%;width:30%;height:16%;border-radius:50%;background:#fff;opacity:.45;transform:rotate(-32deg)}
-@media (max-aspect-ratio:4/5){.rr-touch{--d:max(84px,calc(env(safe-area-inset-bottom) + 72px))}} /* clear of the plant gauge */
+@media (max-aspect-ratio:4/5){.rr-touch{--d:max(84px,calc(var(--sb) + 72px))}} /* clear of the plant gauge */
 @media (prefers-reduced-motion:reduce){.rr-touch *{transition:none!important}}`;
 
+/** share of the screen, from the left, where a touch becomes the stick */
+const SPLIT = 0.44;
 /** On-screen controls: a stick that appears under the left thumb, drag anywhere else to look, and three enamel buttons. One finger each. */
 class TouchPad {
   root = document.createElement('div');
   /** stick, -1..1, y up */
   x = 0; y = 0;
   private ring: HTMLElement; private knob: HTMLElement; private btn = {} as Record<Act, HTMLElement>;
-  private fingers = new Map<number, Finger>(); private baseX = 0; private baseY = 0; private shown = false;
+  private fingers = new Map<number, Finger>(); private baseX = 0; private baseY = 0; private shown = false; private idle = false;
+  /** touches from before the pad was there: a thumb that is already in place at the start counts */ private early = new Map<number, { x: number; y: number }>();
 
   constructor(host: HTMLElement, private hooks: TouchHooks) {
     if (!document.getElementById('rr-touch-css')) { const s = document.createElement('style'); s.id = 'rr-touch-css'; s.textContent = CSS; document.head.append(s); }
@@ -176,31 +208,43 @@ class TouchPad {
     this.root.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
     addEventListener('pointermove', (e) => this.move(e)); for (const t of ['pointerup', 'pointercancel'] as const) addEventListener(t, (e) => this.up(e.pointerId));
   }
-  get looking() { for (const f of this.fingers.values()) if (f.kind === 'look') return true; return false; }
+  /** A finger that only rests on the glass is not looking anywhere. */
+  get looking() { const t = performance.now(); for (const f of this.fingers.values()) if (f.kind === 'look' && f.at && t - f.at < 1200) return true; return false; }
   held(a: Act) { for (const f of this.fingers.values()) if (f.act === a) return true; return false; }
-  show(on: boolean) { if (on === this.shown) return; this.shown = on; this.root.classList.toggle('tp-on', on); if (!on) this.release(); }
-  release() { this.fingers.clear(); this.x = this.y = 0; this.paint(); }
+  show(on: boolean) {
+    if (on === this.shown) return; this.shown = on; this.root.classList.toggle('tp-on', on); if (!on) { this.release(); return; }
+    if (!this.idle) for (const [id, p] of this.early) if (p.x < innerWidth * SPLIT) { this.fingers.set(id, { id, kind: 'stick', ...p }); this.baseX = p.x; this.baseY = p.y; break; } this.early.clear(); this.paint();
+  }
+  wait(e: PointerEvent) { this.early.set(e.pointerId, { x: e.clientX, y: e.clientY }); }
+  /** nothing to steer: hide the controls, keep looking around */
+  watch(on: boolean) { if (on === this.idle) return; this.idle = on; this.root.classList.toggle('tp-watch', on); this.release(); }
+  release() { this.fingers.clear(); this.early.clear(); this.x = this.y = 0; this.paint(); }
 
   down(e: PointerEvent) {
-    e.preventDefault(); const act = this.under(e.clientX, e.clientY), left = e.clientX < innerWidth * 0.44, stick = [...this.fingers.values()].some((f) => f.kind === 'stick');
+    e.preventDefault(); const act = this.under(e.clientX, e.clientY), left = !this.idle && e.clientX < innerWidth * SPLIT, stick = [...this.fingers.values()].some((f) => f.kind === 'stick');
     const f: Finger = { id: e.pointerId, kind: act ? 'act' : left && !stick ? 'stick' : 'look', x: e.clientX, y: e.clientY }; if (act) { f.act = act; this.hooks.press(act); }
     this.fingers.set(e.pointerId, f); if (f.kind === 'stick') { this.baseX = f.x; this.baseY = f.y; this.x = this.y = 0; } this.paint();
   }
   private move(e: PointerEvent) {
+    const w = this.early.get(e.pointerId); if (w) { w.x = e.clientX; w.y = e.clientY; }
     const f = this.fingers.get(e.pointerId); if (!f) return; const dx = e.clientX - f.x, dy = e.clientY - f.y; f.x = e.clientX; f.y = e.clientY;
-    if (f.kind === 'look') this.hooks.look(dx, dy);
-    else if (f.kind === 'act') { const a = this.under(f.x, f.y); if (a && a !== f.act) { f.act = a; this.hooks.press(a); this.paint(); } } // thumb rolls from one button to the next
+    if (f.kind === 'look') { f.crept = (f.crept ?? 0) + Math.hypot(dx, dy); if (f.crept < 2 && !f.at) return; f.at = performance.now(); this.hooks.look(dx, dy); } // no finger is ever quite still
+    else if (f.kind === 'act') { // a thumb rolls from one button to the next, but has to mean it: slipping off the rim must not end a flutter. Outside all of them it looks around.
+      const a = this.under(f.x, f.y, 0.85); if (a && a !== f.act) { f.act = a; this.hooks.press(a); this.paint(); } else if (!this.under(f.x, f.y)) this.hooks.look(dx, dy);
+    }
     else {
       const R = this.radius(); let sx = f.x - this.baseX, sy = f.y - this.baseY, l = Math.hypot(sx, sy);
-      if (l > R * 1.05) { const k = (l - R * 1.05) / l; this.baseX += sx * k; this.baseY += sy * k; sx -= sx * k; sy -= sy * k; l = R * 1.05; } // the ring trails along, so reversing is always one short flick
+      if (l > R * 1.05) { const k = (l - R * 1.05) / l; this.baseX += sx * k; this.baseY += sy * k; sx -= sx * k; sy -= sy * k; } // the ring trails along, so reversing is always one short flick
+      // too close to an edge for a full push: what room there is stands for all of it
+      const full = R * 0.86, b = this.root.getBoundingClientRect(), room = (r: number) => clamp(full / Math.max(1, r - 3), 1, 3); if (sx < 0) sx *= room(this.baseX - b.left); if (sy > 0) sy *= room(b.bottom - this.baseY); l = Math.hypot(sx, sy);
       const v = l < R * 0.14 ? 0 : Math.min(1, (l - R * 0.14) / (R * 0.72)); this.x = l ? (sx / l) * v : 0; this.y = l ? (-sy / l) * v : 0; this.paint();
     }
   }
-  private up(id: number) { const f = this.fingers.get(id); if (!f) return; this.fingers.delete(id); if (f.kind === 'stick') this.x = this.y = 0; this.paint(); }
+  private up(id: number) { this.early.delete(id); const f = this.fingers.get(id); if (!f) return; this.fingers.delete(id); if (f.kind === 'stick') this.x = this.y = 0; this.paint(); }
   private radius() { return (this.ring.offsetWidth || 120) * 0.42; }
   /** Buttons are round and a little generous; the nearest one wins where they overlap. */
-  private under(x: number, y: number): Act | undefined {
-    if (!this.shown) return; let best: Act | undefined, bd = 1.16;
+  private under(x: number, y: number, max = 1.16): Act | undefined {
+    if (!this.shown || this.idle) return; let best: Act | undefined, bd = max;
     for (const a of ['jump', 'dive', 'plant'] as const) { const r = this.btn[a].getBoundingClientRect(), d = Math.hypot(x - r.left - r.width / 2, y - r.top - r.height / 2) / (r.width / 2 || 1); if (d < bd) { bd = d; best = a; } }
     return best;
   }

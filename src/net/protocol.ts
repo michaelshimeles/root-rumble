@@ -8,7 +8,7 @@ import { TUNE, type Character, type Input, type Mode } from '../physics/characte
 import type { Level } from '../kit/level';
 import type { Look } from '../view/looks';
 
-export const VERSION = 3;
+export const VERSION = 4;
 export const FIELD = 24;          // rootlings per match
 export const SEATS = 60;          // people per room; the rest watch and take turns
 export const STATE_EVERY = 2;     // ticks between a client's own state messages
@@ -18,7 +18,7 @@ export const EMOTES = ['hello', 'laugh', 'cry', 'angry', 'love', 'gg'] as const;
 
 // ---------- lobby (JSON)
 export interface Member { pid: number; name: string; look: Look; host: boolean; playing: boolean; away: boolean; wins: number }
-export interface RoomOpts { /** bots top the field up to this many, 0 = people only */ fill: number; /** 'harvest' or a level id */ mode: string }
+export interface RoomOpts { /** bots top the field up to this many. 0 = people only: no bots at all, not even in place of somebody who drops out */ fill: number; /** 'harvest' or a level id */ mode: string }
 export interface RoomInfo { code: string; open: boolean; phase: 'lobby' | 'playing'; members: Member[]; opts: RoomOpts; /** seconds until a public room starts by itself */ startsIn: number | null }
 export interface NetEntrant { id: number; pid: number /* 0 = bot */; name: string; look: Look }
 export interface RoundInfo {
@@ -30,11 +30,14 @@ export interface RoundInfo {
 }
 export type ToServer =
   | { t: 'hello'; v: number; name: string; look: Look; token?: string }
-  | { t: 'quick' } | { t: 'create' } | { t: 'join'; code: string } | { t: 'leave' }
+  /** bots: false asks for a garden with people only */
+  | { t: 'quick'; bots?: boolean } | { t: 'create'; bots?: boolean } | { t: 'join'; code: string } | { t: 'leave' }
   | { t: 'opts'; opts: Partial<RoomOpts> } | { t: 'start' } | { t: 'kick'; pid: number }
   | { t: 'look'; name: string; look: Look } | { t: 'emote'; n: number }
   /** my dive hit character id; n points from me to them */
-  | { t: 'hit'; id: number; nx: number; nz: number };
+  | { t: 'hit'; id: number; nx: number; nz: number }
+  /** this page has only just built the round: where is my rootling? */
+  | { t: 'where' };
 export type ToClient =
   | { t: 'welcome'; pid: number; token: string } | { t: 'error'; code: 'version' | 'full' | 'nosuchroom' | 'kicked' | 'busy' | 'bad'; text: string }
   | { t: 'room'; room: RoomInfo | null }
@@ -155,6 +158,8 @@ export function readSnap(d: DataView): SnapState[] { const out: SnapState[] = []
 export function encSync(round: number, tick: number, L: Level) { const vals = L.synced.flatMap((s) => s.get()), d = view(6 + vals.length * 4); d.setUint8(0, Bin.Sync); d.setUint8(1, round); d.setUint32(2, tick); vals.forEach((v, i) => d.setFloat32(6 + i * 4, Number.isFinite(v) ? v : 0)); return d.buffer as ArrayBuffer; }
 export function applySync(d: DataView, L: Level) { let o = 6; for (const s of L.synced) { const n = s.get().length; if (o + n * 4 > d.byteLength) return; const a: number[] = []; for (let i = 0; i < n; i++, o += 4) a.push(d.getFloat32(o)); s.set(a); } }
 
+/** People it takes to start: without bots, one person has nobody to play against. */
+export const enough = (o: RoomOpts) => (o.fill ? 1 : 2);
 /** Letters that cannot be confused when read aloud on a stream. */
 export const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 export const cleanCode = (s: string) => s.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 5);

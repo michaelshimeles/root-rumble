@@ -1,7 +1,7 @@
 /** People, gardens and what they may ask for. Works on any connection and any clock, so tests need neither sockets nor waiting. */
 import { randomBytes, randomInt } from 'node:crypto';
 import type { LevelDef } from '../src/levels/types';
-import { Bin, CHAR_BYTES, cleanCode, cleanName, CODE_CHARS, EMOTES, encPong, FIELD, STATE_EVERY, VERSION, type ToClient, type ToServer } from '../src/net/protocol';
+import { Bin, CHAR_BYTES, cleanCode, cleanName, CODE_CHARS, EMOTES, encPong, enough, FIELD, STATE_EVERY, VERSION, type ToClient, type ToServer } from '../src/net/protocol';
 import { defaultLook, FACES, HATS, TOPS, VEGGIES, type Look } from '../src/view/looks';
 import { unpackState, type Person } from './game';
 import { Room, type Launch } from './room';
@@ -55,17 +55,19 @@ export class Hub {
 
   private newCode() { for (;;) { const c = Array.from({ length: 5 }, () => CODE_CHARS[randomInt(CODE_CHARS.length)]).join(''); if (!this.rooms.has(c)) return c; } }
   /** Null when another garden would be one too many. */
-  private open(open: boolean, ip: string): Room | null {
+  private open(open: boolean, ip: string, bots: boolean): Room | null {
     if (this.rooms.size >= this.maxRooms) { const e = [...this.rooms.values()].filter((r) => r.deserted > DESERTED_MS).sort((a, b) => b.deserted - a.deserted)[0]; if (e) { for (const p of e.people) e.remove(p); this.rooms.delete(e.code); this.log('garden_reclaimed'); } }
     if (this.rooms.size >= this.maxRooms || (this.playing >= (this.o.always ?? 2) && this.o.strained?.())) { this.log('garden_refused', { rooms: this.rooms.size, strained: this.rooms.size < this.maxRooms }); return null; }
-    const r = new Room(this.newCode(), open, this.o.levels, this.now, this.pace, this.o.launch), n = ++this.opened; r.by = ip; r.onEvent = (ev, d) => this.log(ev, { garden: n, ...d }); this.rooms.set(r.code, r); this.log('garden_open', { garden: n, open }); return r;
+    const r = new Room(this.newCode(), open, this.o.levels, this.now, this.pace, this.o.launch), n = ++this.opened; r.by = ip; if (!bots) r.opts.fill = 0; r.onEvent = (ev, d) => this.log(ev, { garden: n, ...d }); this.rooms.set(r.code, r); this.log('garden_open', { garden: n, open, bots }); return r;
   }
-  quick(p: Person): boolean {
+  quick(p: Person, bots = true): boolean {
     // gardens about to start come first, the fullest of them; joining a running match means watching, so that is the last resort
-    const all = [...this.rooms.values()].filter((r) => r.open && r.fits && !r.bars(p) && !this.crowded(r, p)), waiting = all.filter((r) => !r.game && r.size < FIELD).sort((a, b) => b.size - a.size)[0];
-    return !!(waiting ?? (this.greedy(p.ip) ? null : this.open(true, p.ip)) ?? all.sort((a, b) => a.size - b.size)[0])?.add(p);
+    const all = [...this.rooms.values()].filter((r) => r.open && r.opts.fill > 0 === bots && r.fits && !r.bars(p) && !this.crowded(r, p)), waiting = all.filter((r) => !r.game && r.size < FIELD).sort((a, b) => b.size - a.size)[0];
+    // without bots an empty garden is no game at all, so people who are playing already beat being the first in a new one
+    const next = bots || waiting ? undefined : all.filter((r) => r.size < FIELD).sort((a, b) => b.size - a.size)[0];
+    return !!(waiting ?? next ?? (this.greedy(p.ip) ? null : this.open(true, p.ip, bots)) ?? all.sort((a, b) => a.size - b.size)[0])?.add(p);
   }
-  create(p: Person): boolean { return !!this.open(false, p.ip)?.add(p); }
+  create(p: Person, bots = true): boolean { return !!this.open(false, p.ip, bots)?.add(p); }
   /** Has this address opened as many gardens as anybody gets? */
   greedy(ip: string) { if (!ip) return false; let n = 0; for (const r of this.rooms.values()) if (r.by === ip) n++; return n >= this.per.gardens; }
   /** Does this address hold as many seats in there as anybody gets? */
@@ -114,8 +116,8 @@ export class Session {
     if (m.t === 'hello') { if (!this.person) hub.hello(this, m); return; }
     const p = this.person; if (!p) return; const room = p.room, host = !!room && room.host === p.pid;
     switch (m.t) {
-      case 'quick': if (room) return; if (!this.gardens.take(t) || !hub.digger(p.ip).take(t)) return this.fail('busy', 'Slow down a little, then try again.'); if (!hub.quick(p)) this.fail('busy', BUSY); break;
-      case 'create': if (room) return; if (!this.gardens.take(t) || !hub.digger(p.ip).take(t)) return this.fail('busy', 'Slow down a little, then try again.'); if (hub.greedy(p.ip)) return this.fail('busy', 'You already have a few gardens growing. Go back to one of those, or wait for it to close.'); if (!hub.create(p)) this.fail('busy', BUSY); break;
+      case 'quick': if (room) return; if (!this.gardens.take(t) || !hub.digger(p.ip).take(t)) return this.fail('busy', 'Slow down a little, then try again.'); if (!hub.quick(p, m.bots !== false)) this.fail('busy', BUSY); break;
+      case 'create': if (room) return; if (!this.gardens.take(t) || !hub.digger(p.ip).take(t)) return this.fail('busy', 'Slow down a little, then try again.'); if (hub.greedy(p.ip)) return this.fail('busy', 'You already have a few gardens growing. Go back to one of those, or wait for it to close.'); if (!hub.create(p, m.bots !== false)) this.fail('busy', BUSY); break;
       case 'join': {
         if (room) return; const wrong = hub.guess(p.ip); if (!this.codes.take(t) || !wrong.has(t)) return this.fail('nosuchroom', 'Too many tries. Wait a few seconds.'); const r = hub.find(m.code); if (!r) wrong.take(t);
         if (!r) this.fail('nosuchroom', 'No garden has that code.'); else if (r.bars(p)) this.fail('kicked', 'The host has closed the gate on you.'); else if (hub.crowded(r, p)) this.fail('full', 'Too many people from your address are in that garden already.'); else if (!r.add(p)) this.fail('full', 'That garden is full.'); break;
@@ -123,9 +125,10 @@ export class Session {
       case 'leave': room?.remove(p); break;
       case 'look': this.dress = { name: cleanName(m.name), look: okLook(m.look) }; if (!this.dressed()) hub.lookLater(this); break;
       case 'opts': if (host && !room.game && m.opts && typeof m.opts === 'object') room.setOpts(m.opts); break;
-      case 'start': if (host) room.start(); break;
+      case 'start': if (host && !room.start() && !room.game && room.here < enough(room.opts)) this.fail('bad', 'Bots are off, so you need one more person.'); break;
       case 'kick': if (room && Number.isInteger(m.pid)) room.kick(p, m.pid); break;
       case 'emote': if (Number.isInteger(m.n) && m.n >= 0 && m.n < EMOTES.length && this.emotes.take(t)) room?.game?.emote(p, m.n); break;
+      case 'where': room?.game?.where(p); break;
       case 'hit': if (Number.isInteger(m.id) && Number.isFinite(m.nx) && Number.isFinite(m.nz)) room?.game?.onHit(p, m.id, m.nx, m.nz); break;
     }
   }

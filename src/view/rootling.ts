@@ -1,5 +1,5 @@
 import { type Bone, Euler, Group, Quaternion, type SkinnedMesh, Vector3 } from 'three';
-import { clamp, damp, lerp, makeRng, smooth, type Rng } from '../core/rng';
+import { clamp, damp, lerp, makeRng, smooth, wrapAngle, type Rng } from '../core/rng';
 import { detail, view } from '../kit/lod';
 import type { Character } from '../physics/character';
 import { B } from './bones';
@@ -33,7 +33,7 @@ let serial = 0;
 export class RootlingView {
   root = new Group();
   private rig: Rig; private mesh: SkinnedMesh; private b: Bone[]; private sync: () => void; private r: Rng; private wait = 0; private owed = 0;
-  private g = goal0(); private c = goal0(); private fresh = true; private gone = false;
+  private g = goal0(); private c = goal0(); private fresh = true; private gone = false; /** last yaw, and how hard the body leans into a turn */ private wasYaw = 0; private lean = 0;
   private lastV = new Vector3(); private lastP = new Vector3(); private wasGround = true; private lastMode = 'run';
   private phase = 0; private clock: number; private style: number;
   private tumble = 0; private axis = new Vector3(1, 0, 0); private spin = 0; private spinV = 0;
@@ -59,6 +59,7 @@ export class RootlingView {
     if (dt <= 0 || (!this.fresh && this.rests(dt))) return; dt = Math.min(this.owed || dt, 0.1); this.owed = 0; this.clock += dt;
     const cs = Math.cos(yaw), sn = Math.sin(yaw), v = c.vel; _v.set(v.x * cs - v.z * sn, c.grounded ? Math.max(0, v.y + 0.6) : v.y, v.x * sn + v.z * cs);
     if (this.lastP.distanceToSquared(this.root.position) > 16) { this.lastV.copy(_v); this.fresh = true; } this.lastP.copy(this.root.position);
+    const spin = this.fresh ? 0 : clamp(wrapAngle(yaw - this.wasYaw) / dt, -6, 6); this.wasYaw = yaw; this.lean = this.fresh ? 0 : damp(this.lean, spin * Math.min(c.gait, 1.2), 10, dt);
     const g = Object.assign(this.g, REST); this.eyes = 'open'; this.mouth = 0; this.brow = false; this.clockLook(dt);
     const landed = c.grounded && !this.wasGround, fall = -this.lastV.y;
     if (landed && fall > 2) this.sq[1] -= Math.min(fall, 17) * 0.33;
@@ -69,7 +70,7 @@ export class RootlingView {
     else if (c.mode === 'dive' || c.mode === 'slide') this.dive(g, c.mode === 'slide', c.modeT);
     else if (c.mode === 'stun') this.stun(g, c.grounded, dt);
     else if (!c.grounded && c.airT > 0.04) this.air(g, _v, c.airT, c.fluttering);
-    else { this.locomote(g, c.gait, dt); if (c.gait < 0.12) this.idle(g, dt); else this.fidget = -1; }
+    else { this.locomote(g, c.gait, dt); g.roll += 0.05 * this.lean; if (c.gait < 0.12) this.idle(g, dt); else this.fidget = -1; }
     this.overlay(g, dt, c.mode === 'run', c.grounded ? smooth((c.gait - 0.04) / 0.3) : 1);
     if (c.mode !== 'stun' && this.tumble) { const to = Math.round(this.tumble / TAU) * TAU; this.tumble = damp(this.tumble, to, 13, dt); if (Math.abs(this.tumble - to) < 0.01) this.tumble = 0; }
     this.apply(_v, dt);

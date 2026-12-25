@@ -36,6 +36,7 @@ export async function runWorker() {
       else if (m.k === 'gone') { const p = stage.seated(m.pid); if (p) { game.gone(p); stage.all.delete(m.pid); } }
       else if (m.k === 'hit') { const p = stage.seated(m.pid); if (p) game.onHit(p, m.to, m.nx, m.nz); }
       else if (m.k === 'emote') { const p = stage.seated(m.pid); if (p) game.emote(p, m.n); }
+      else if (m.k === 'where') { const p = stage.seated(m.pid); if (p) game.where(p); }
       else if (m.k === 'stop') end();
     } catch (e) { crash(e); }
   });

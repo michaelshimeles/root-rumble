@@ -17,7 +17,7 @@ export class Round {
   inputs = new Map<number, Input>();
   /** steps taken since the level was built */
   tick = 0;
-  protected idle = noInput(); private party = noInput(); private fallen: Character[] = [];
+  protected idle = noInput(); private party = noInput(); private fallen: Character[] = []; /** left for good, see leave() */ private left = new Set<Character>();
 
   constructor(public def: LevelDef, entrants: Entrant[], public quota: number, public seed = 1) {
     this.level = new Level(def, seed); this.timeLeft = def.duration;
@@ -79,6 +79,8 @@ export class Round {
   }
   private judge() {
     const kind = this.def.kind, alive = this.alive;
+    // people left, and there is a place for everybody who stayed: nothing to play for any more
+    if (this.left.size && kind !== 'survival' && alive.length + this.safe.length <= this.quota) { alive.sort((a, b) => this.rankKey(b) - this.rankKey(a)); return this.split(alive, alive.length); }
     if (kind === 'race') {
       if (this.safe.length >= this.quota || alive.length === 0) return this.end();
       if (this.timeLeft <= 0) { // time up: furthest along fill the remaining places
@@ -87,7 +89,7 @@ export class Round {
     } else if (kind === 'survival') {
       if (alive.length <= this.quota) {
         // several fell in the same step: bring back the latest so the quota is always met
-        while (alive.length + this.safe.length < this.quota && this.out.length) { const c = this.out.pop()!; c.eliminated = false; this.markSafe(c); }
+        for (let i = this.out.length - 1; i >= 0 && alive.length + this.safe.length < this.quota; i--) { const c = this.out[i]; if (this.left.has(c)) continue; this.out.splice(i, 1); c.eliminated = false; this.markSafe(c); }
         for (const c of alive) this.markSafe(c); return this.end();
       }
       if (this.timeLeft <= 0) { alive.sort((a, b) => b.score - a.score || b.pos.y - a.pos.y || this.luck(a) - this.luck(b)); this.split(alive, this.def.final ? this.quota : alive.length); }
@@ -95,6 +97,10 @@ export class Round {
   }
   /** Hand a character to the AI (its player left or went quiet), and back again. */
   toBot(c: Character, skill = 0.5) { if (!c.remote) return; c.remote = c.lost = false; c.isBot = true; const live = !c.finished && !c.eliminated; if (live) { const y = c.yaw; c.reset(c.pos.clone(), y); if (!c.active) { c.active = false; c.respawnT = 0.2; } } this.brains.set(c.id, new BotBrain(c, this.level, makeRng(this.seed * 131 + c.id * 17 + this.tick), skill)); }
+  /** Its player went quiet and no bots are wanted: the body stays where it is and does nothing. */
+  toIdle(c: Character) { if (!c.remote) return; c.remote = c.lost = c.isBot = false; if (c.finished || c.eliminated) return; const y = c.yaw, up = c.active; c.reset(c.pos.clone(), y); if (!up) c.respawnT = 0.2; }
+  /** Its player is not coming back and no bots are wanted. Somebody has to win, so the last one standing gets through all the same. */
+  leave(c: Character) { if (c.finished || c.eliminated || this.phase === 'over') return; this.toIdle(c); if (this.alive.length === 1 && !this.safe.length) this.markSafe(c); else { this.left.add(c); this.markOut(c); } }
   toRemote(c: Character) { c.remote = true; c.isBot = false; c.lost = false; this.brains.delete(c.id); }
   /** Higher = further along. Live positions for races, score for points. */
   rankKey(c: Character): number {

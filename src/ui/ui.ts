@@ -11,12 +11,13 @@ import { chip, portrait } from './portrait';
 import { coverPicked, coverRow, paintCover } from './streamer';
 import { injectStyle } from './style';
 import { installFont } from './type';
+import { canFill, fillScreen } from './viewport';
 import { wordmark } from './wordmark';
 
 export { displayName, streamer } from './streamer';
 export { emoteArt, emoteSrc } from './emotes';
 
-export interface Settings { music: number; sfx: number; sensitivity: number; invertY: boolean; quality: 'low' | 'medium' | 'high'; name: string }
+export interface Settings { music: number; sfx: number; sensitivity: number; invertY: boolean; quality: 'low' | 'medium' | 'high'; name: string; /** online, bots take the empty places */ bots: boolean; /** phones: hide the browser while playing */ full: boolean }
 export interface Stats { wins: number; games: number; streak: number; best: number }
 export interface UIHooks {
   play(): void; practice(levelId: string): void; setLook(l: Look): void; setSettings(s: Settings): void;
@@ -80,9 +81,11 @@ export class UI {
     });
     this.lobby = new Lobby({
       screen: (h, back) => this.screen(h, back), modal: (h, back) => this.modal(h, back), closeModal: () => this.closeModal(), modalOpen: () => !!this.L.modal.childElementCount, on: (e, m) => this.on(e, m), node: (h) => this.node(h), sign: (t, back) => this.sign(t, back),
-      settings: (done) => this.settingsPanel(done), toast: (m) => this.toast(m), sound: (s) => this.hooks.sound(s), quiet: (ms) => this.nav.quiet(ms), focus: (e) => e?.focus({ preventScroll: true }), levels: () => this.levels, byPad: () => this.device === 'pad', name: () => this.settings.name, bindName: (i) => this.bindName(i), calm,
+      settings: (done) => this.settingsPanel(done), toast: (m) => this.toast(m), sound: (s) => this.hooks.sound(s), quiet: (ms) => this.nav.quiet(ms), focus: (e) => e?.focus({ preventScroll: true }), levels: () => this.levels, byPad: () => this.device === 'pad', name: () => this.settings.name, bindName: (i) => this.bindName(i), calm, bots: () => this.settings.bots, setBots: (on) => { this.settings = { ...this.settings, bots: on }; this.pushSettings(); },
     });
     this.host.addEventListener('click', (e) => { const b = (e.target as Element).closest('button'); if (b) this.hooks.sound('click'); if (b?.closest('.hud')) b.blur(); });
+    // browsers send no click for a second finger, and the first one is on the stick for the whole round
+    this.host.addEventListener('pointerup', (e) => { if (e.pointerType !== 'touch' || e.isPrimary) return; const b = (e.target as Element).closest<HTMLElement>('.hud button'); if (b && document.elementFromPoint(e.clientX, e.clientY)?.closest('button') === b) b.click(); });
     this.host.addEventListener('mousedown', (e) => { if ((e.target as Element).closest('.hud')) e.preventDefault(); }); // or Space would press the button instead of jumping
     this.host.addEventListener('pointerover', (e) => { const b = (e.target as Element).closest('button'); if (e.pointerType === 'mouse' && b && !b.contains(e.relatedTarget as Node)) this.hooks.sound('hover'); });
     // Esc under pointer lock never reaches the page, it only drops the lock
@@ -117,7 +120,8 @@ export class UI {
       <button class="play net" data-do="online" ${f('online')}><span class="lift"><i class="post"></i><i class="post r"></i>${slab(sheet(6, 0.18), 'enamel-b')}<b><em>Play </em>ONLINE</b><small>${slab(torn(15, 5))}<span>Friends or strangers</span></small></span></button>
       ${lab('settings', 'Settings', 37, -2)}${lab('how', 'How to play', 42, 3)}</nav><div class="soil f"></div></div>`);
     if (this.booted) this.nav.quiet(1200); this.booted = true;
-    this.on(e, { play: () => this.hooks.play(), online: () => this.hooks.online?.(), wardrobe: () => this.wardrobe(), practice: () => this.practice(), settings: () => { this.hooks.screen('settings'); this.settingsPanel(() => { this.closeModal(); this.hooks.screen('main'); e.querySelector('.who b')!.textContent = this.settings.name; this.focusOn('settings'); }); }, how: () => this.howTo(() => { this.closeModal(); this.focusOn('how'); }) });
+    const fill = () => { if (this.settings.full && canFill()) fillScreen(true); };
+    this.on(e, { play: () => { fill(); this.hooks.play(); }, online: () => { fill(); this.hooks.online?.(); }, wardrobe: () => this.wardrobe(), practice: () => this.practice(), settings: () => { this.hooks.screen('settings'); this.settingsPanel(() => { this.closeModal(); this.hooks.screen('main'); e.querySelector('.who b')!.textContent = this.settings.name; this.focusOn('settings'); }); }, how: () => this.howTo(() => { this.closeModal(); this.focusOn('how'); }) });
   }
   private focusOn(d: string) { this.L.screen.querySelector<HTMLElement>(`.live [data-do="${d}"]`)?.focus({ preventScroll: true }); }
 
@@ -163,7 +167,7 @@ export class UI {
     const e = this.screen(`<div class="scr prac"><div class="rack">${this.sign('Practice')}<div class="shelf">${this.levels.map((d, i) => `<button class="slot" data-do="go" data-id="${esc(d.id)}" ${i ? '' : 'data-first'} style="--i:${i}" aria-label="${esc(d.name)}, ${KIND[d.kind]}. ${esc(d.hint)}">${packet(d, i + 1)}</button>`).join('') || '<p class="none">No seeds in stock.</p>'}</div><p class="about" aria-live="polite">${slab(torn(9, 5))}<span></span></p></div></div>`, done);
     const about = e.querySelector<HTMLElement>('.about span')!, tell = (t: EventTarget | null) => { const b = (t as Element | null)?.closest?.<HTMLElement>('.slot'), d = b && this.levels.find((l) => l.id === b.dataset.id); if (d) about.innerHTML = `<b>${esc(d.tagline)}</b> ${esc(d.hint)}`; };
     e.addEventListener('focusin', (ev) => tell(ev.target)); e.addEventListener('pointerover', (ev) => tell(ev.target)); tell(e.querySelector('.slot'));
-    this.on(e, { back: done, go: (b) => { b.classList.add('picked'); this.hooks.practice(b.dataset.id!); } });
+    this.on(e, { back: done, go: (b) => { if (this.settings.full && canFill()) fillScreen(true); b.classList.add('picked'); this.hooks.practice(b.dataset.id!); } });
   }
 
   // ---------- modals ----------
@@ -172,22 +176,23 @@ export class UI {
 
   private settingsPanel(done: () => void) {
     const s = this.settings, slider = (k: 'music' | 'sfx' | 'sensitivity', label: string, min: number, max: number, first = '') => `<label class="set"><span>${label}</span><span class="furrow"><input type="range" data-k="${k}" min="${min}" max="${max}" step="0.05" value="${s[k]}" ${first}/><output></output></span></label>`;
-    const e = this.modal(`<div class="veil"><section class="board" role="dialog" aria-label="Settings">${strings()}${slab(sheet(81, 0.16), 'wood')}${this.sign('Settings')}<div class="page">${slab(sheet(82, 0.14))}
+    const e = this.modal(`<div class="veil"><section class="board sett" role="dialog" aria-label="Settings">${strings()}${slab(sheet(81, 0.16), 'wood')}${this.sign('Settings')}<div class="page">${slab(sheet(82, 0.14))}
       ${slider('music', 'Music', 0, 1, 'data-first')}${slider('sfx', 'Sound effects', 0, 1)}${slider('sensitivity', 'Look speed', 0.3, 2.5)}
       <div class="set"><span>Flip look up/down</span><button class="peg" role="switch" data-do="invert" aria-label="Flip look up and down"><i></i><b></b></button></div>
       <div class="set"><span>Picture quality</span><span class="seg" role="group" aria-label="Picture quality">${(['low', 'medium', 'high'] as const).map((q) => `<button data-do="q" data-q="${q}">${cap(q)}</button>`).join('')}</span></div>
+      ${canFill() ? '<div class="set"><span>Full screen</span><button class="peg" role="switch" data-do="full" aria-label="Full screen"><i></i><b></b></button></div>' : ''}
       <label class="set field"><span>Your name</span><input type="text" maxlength="${NAME_MAX}" autocomplete="off" spellcheck="false" enterkeyhint="done"/></label>${coverRow()}</div>
       <div class="row"><button class="btn" data-do="back">${slab(sheet(84, 0.14), 'enamel-g')}<span>Done</span></button></div></section></div>`, done);
     const paint = () => { const v = this.settings; e.querySelectorAll<HTMLInputElement>('input[type=range]').forEach((i) => { const k = i.dataset.k as 'music'; i.style.setProperty('--v', String((+i.value - +i.min) / (+i.max - +i.min))); (i.nextElementSibling as HTMLElement).textContent = k === ('sensitivity' as string) ? `${v[k].toFixed(1)}x` : `${Math.round(v[k] * 100)}%`; });
-      const inv = e.querySelector<HTMLElement>('.peg')!; inv.setAttribute('aria-checked', String(v.invertY)); inv.querySelector('b')!.textContent = v.invertY ? 'On' : 'Off'; e.querySelectorAll<HTMLElement>('.seg button').forEach((b) => b.dataset.q && b.setAttribute('aria-pressed', String(b.dataset.q === v.quality))); paintCover(e); };
+      for (const [k, on] of [['invert', v.invertY], ['full', v.full]] as const) { const p = e.querySelector<HTMLElement>(`[data-do=${k}]`); if (!p) continue; p.setAttribute('aria-checked', String(on)); p.querySelector('b')!.textContent = on ? 'On' : 'Off'; } e.querySelectorAll<HTMLElement>('.seg button').forEach((b) => b.dataset.q && b.setAttribute('aria-pressed', String(b.dataset.q === v.quality))); paintCover(e); };
     e.querySelectorAll<HTMLInputElement>('input[type=range]').forEach((i) => { i.addEventListener('input', () => { this.settings = { ...this.settings, [i.dataset.k!]: +i.value }; paint(); this.pushSettings(); }); i.addEventListener('change', () => i.dataset.k === 'sfx' && this.hooks.sound('safe')); });
     const name = e.querySelector<HTMLInputElement>('input[type=text]')!; name.value = s.name; this.bindName(name);
-    this.on(e, { back: done, cover: (b) => { coverPicked(b); paint(); }, invert: () => { this.settings = { ...this.settings, invertY: !this.settings.invertY }; paint(); this.pushSettings(); }, q: (b) => { this.settings = { ...this.settings, quality: b.dataset.q as Settings['quality'] }; paint(); this.pushSettings(); } }); paint();
+    this.on(e, { back: done, cover: (b) => { coverPicked(b); paint(); }, full: () => { this.settings = { ...this.settings, full: !this.settings.full }; fillScreen(this.settings.full); paint(); this.pushSettings(); }, invert: () => { this.settings = { ...this.settings, invertY: !this.settings.invertY }; paint(); this.pushSettings(); }, q: (b) => { this.settings = { ...this.settings, quality: b.dataset.q as Settings['quality'] }; paint(); this.pushSettings(); } }); paint();
   }
 
   private howTo(done: () => void) {
     const rows: [string, string, string, string][] = [
-      ['Run', keyCaps('W', 'A', 'S', 'D'), keyCaps('Left stick'), ''], ['Look', keyCaps('Mouse'), keyCaps('Right stick'), ''], ['Jump', keyCaps('Space'), keyCaps('A'), 'Keep holding to flutter on your leaves.'],
+      ['Run', keyCaps('W', 'A', 'S', 'D'), keyCaps('Left stick'), ''], ['Look', keyCaps('Click') + 'then ' + keyCaps('Mouse'), keyCaps('Right stick'), `${keyCaps('Q')}or a click of the right stick looks straight ahead.`], ['Jump', keyCaps('Space'), keyCaps('A'), 'Keep holding to flutter on your leaves.'],
       ['Dive', keyCaps('E', 'Click'), keyCaps('X'), 'A long lunge. Good for last-second finishes.'], ['Plant', keyCaps('Shift'), keyCaps('RT'), 'Root yourself so nothing can knock you over.'], ['Pause', keyCaps('Esc', 'P'), keyCaps('Start'), ''],
     ];
     const step = (l: Look, t: string, p: string, seed: number) => `<li>${slab(sheet(seed, 0.14), 'tile')}${portrait(l)}<div><b>${t}</b><p>${p}</p></div></li>`, L = (veggie: Look['veggie'], face: Look['face'], hat: Look['hat'], top: Look['top']): Look => ({ veggie, face, hat, top, hue: 0 });
@@ -250,7 +255,7 @@ export class UI {
     const left = s.kind === 'survival';
     set('n', left ? s.alive : s.safe, () => { const b = h.$('.cnt b'); b.textContent = String(left ? s.alive : s.safe); b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); });
     set('q', s.quota, () => { h.$('.cnt i.of').textContent = left ? (s.quota === 1 ? '1 wins' : `${s.quota} stay`) : `of ${s.quota}`; });
-    if (!left) set('rank', s.rank, () => { h.$('.rank b').textContent = s.rank ? ordinal(s.rank) : '-'; });
+    if (!left) set('rank', s.rank, () => { h.$('.rank').hidden = !s.rank; h.$('.rank b').textContent = ordinal(s.rank); }); // once I am out, the place of whoever I watch would read as mine
     if (s.scores) this.scoreList(h, s);
     const pl = Math.round(Math.max(0, Math.min(1, s.plant)) * 60); set('plant', pl, () => { h.$('.rg').setAttribute('width', String(12 + pl * 2.65)); h.$('.gauge').classList.toggle('low', pl < 20); h.$('.gauge').classList.toggle('used', pl < 60); });
     set('me', s.me, () => { h.el.dataset.me = s.me; });

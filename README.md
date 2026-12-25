@@ -44,9 +44,11 @@ Play solo against 23 bots, or online with friends. It runs in a browser tab with
 
 <img src="docs/images/online.jpg" alt="An online race with name tags and emotes">
 
-Press "Play online", create a garden, and share the link or the 5-letter code. A garden holds 60 people and 24 play at a time. The rest watch and get the next turn, and bots fill empty places.
+Press "Play online", create a garden, and share the link or the 5-letter code. A garden holds 60 people and 24 play at a time. The rest watch and get the next turn.
 
-If your connection drops, a bot plays for you and your seat is kept for a minute.
+Bots fill the empty places. Switch them off with the Bots switch, before Quick play or in your garden, and only real people play. It then takes two to start.
+
+If your connection drops, your seat is kept for a minute. A bot plays for you until you are back. Without bots your vegetable stands still, and it is out after 20 seconds.
 
 | Your garden | Your vegetable |
 |---|---|
@@ -60,6 +62,7 @@ Streaming? Turn on streamer mode in the garden. It hides the code, and it can sw
 |---|---|---|
 | Run | WASD or arrows | Left stick |
 | Look | Click, then move the mouse | Right stick |
+| Look straight ahead | Q | Click the right stick |
 | Jump | Space. Hold it to flutter down | A |
 | Dive, which also tackles | E, F or left click | X or B |
 | Plant, which shrugs off hits | Shift or right click | RT or RB |
@@ -67,7 +70,7 @@ Streaming? Turn on streamer mode in the garden. It hides the code, and it can sw
 | Watch somebody else | Q and E | LB and RB |
 | Pause | Esc or P | Start |
 
-Touch screens get a stick and buttons.
+Touch screens get a stick and buttons, and you drag to look around. In a race the view also comes round by itself to where you are running. Phones show more of the course on their side. On Android the game hides the browser's bars, and you can switch that off in Settings.
 
 ## Run it yourself
 
@@ -124,4 +127,5 @@ node scripts/e2e.mjs harvest              # in another. Also: controls, screens,
 PORT=5193 PACE=0.4 npm run server         # in one terminal
 node scripts/e2e-online.mjs 5193          # in another: two browsers play a match
 node scripts/e2e-online-rough.mjs 5193 kick    # Also: offline, podium, watch, pause, tabs
+node scripts/e2e-people.mjs 5193               # bots switched off, and a refresh in the middle of a race
 ```

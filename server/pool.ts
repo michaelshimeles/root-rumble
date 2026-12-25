@@ -14,7 +14,7 @@ export type ToWorker =
   /** joined, came back, dropped out or changed */
   | { k: 'seen'; p: Seen; hello: boolean } | { k: 'gone'; pid: number }
   /** a heap of state messages, each with the person's pid in front */
-  | { k: 'states'; b: Uint8Array } | { k: 'hit'; pid: number; to: number; nx: number; nz: number } | { k: 'emote'; pid: number; n: number }
+  | { k: 'states'; b: Uint8Array } | { k: 'hit'; pid: number; to: number; nx: number; nz: number } | { k: 'emote'; pid: number; n: number } | { k: 'where'; pid: number }
   | { k: 'stop' };
 export type FromWorker =
   | { k: 'ready' } | { k: 'to'; pid: number; m: ToClient } | { k: 'cast'; m: ToClient } | { k: 'bin'; b: ArrayBuffer; due: number }
@@ -74,6 +74,7 @@ class RemoteGame implements Match {
   gone(p: Person) { this.in.delete(p.pid); this.post({ k: 'gone', pid: p.pid }); }
   onHit(p: Person, to: number, nx: number, nz: number) { this.post({ k: 'hit', pid: p.pid, to, nx, nz }); }
   emote(p: Person, n: number) { this.post({ k: 'emote', pid: p.pid, n }); }
+  where(p: Person) { this.post({ k: 'where', pid: p.pid }); }
   onState(p: Person, round: number, tick: number, s: CharState) { this.onRaw(p.pid, new Uint8Array(encState(round, tick, s))); }
   /** Reports are gathered for a moment and handed over together: a message per report would cost more than playing it. */
   onRaw(pid: number, b: Uint8Array) {

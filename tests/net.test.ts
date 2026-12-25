@@ -54,7 +54,7 @@ describe('online play', () => {
   it('plays a whole tournament at 60/20 ms with one result for everybody', async () => {
     const r = await measure({ mode: 'harvest', clients: 5, fill: 24, lag: 60, jitter: 20, seed: 1 }); agreed(r.cs, 24);
     expect(r.cs.every((c) => c.fixes === 0)).toBe(true); expect(pct(r.all.human, 0.5)).toBeLessThan(0.7); expect(pct(r.all.bot, 0.5)).toBeLessThan(0.35); expect(r.all.sunk / r.all.frames).toBeLessThan(0.01); expect(r.cs[0].bytesIn / (r.t / 1000)).toBeLessThan(8000);
-  }, 20000);
+  }, 60000); // about 5 s of work on a fast machine, 25 on a slow one
   it('plays a level at 150/80 ms', async () => { const r = await measure({ mode: 'pond', clients: 4, fill: 12, lag: 150, jitter: 80, seed: 2 }); agreed(r.cs, 12); expect(pct(r.all.human, 0.5)).toBeLessThan(1.7); }, 15000);
   it('shows erratic players smoothly, on their feet, with every hop and dive once', async () => {
     const r = await measure({ mode: 'yard', clients: 6, fill: 6, lag: 60, jitter: 20, seed: 1, levels: [yard('yard')], pilot: pilots.yard }), a = r.all;

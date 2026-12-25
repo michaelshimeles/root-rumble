@@ -7,7 +7,7 @@ import { streamer } from '../ui/streamer';
 
 export interface OnlineView { status: Status; pid: number; rtt: number; room: RoomInfo | null; /** last thing that went wrong, for people */ problem: string | null; /** where friends can join */ invite: string | null }
 /** Everything the lobby screen can ask for. */
-export interface OnlineHooks { open(): void; quick(): void; create(): void; join(code: string): void; leave(): void; start(): void; opts(o: Partial<RoomOpts>): void; kick(pid: number): void; emote(n: number): void; close(): void }
+export interface OnlineHooks { open(): void; quick(): void; create(): void; /** from an open garden into another one, with or without bots */ hop(bots: boolean): void; join(code: string): void; leave(): void; start(): void; opts(o: Partial<RoomOpts>): void; kick(pid: number): void; emote(n: number): void; close(): void }
 
 const wsUrl = () => (import.meta.env.VITE_SERVER as string | undefined) ?? `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
 /** Glue between the socket, the lobby screen and the game. */
@@ -28,8 +28,9 @@ export class Online implements OnlineHooks {
   get seated() { return this.client.known; }
   open() { this.open_ = true; this.problem = null; this.client.connect(); this.show(); }
   close() { if (this.room) this.client.send({ t: 'leave' }); this.open_ = this.inRound = this.deaf = false; this.goal = ''; this.room = null; this.match = null; this.wanted = null; this.forget(); this.client.close(); this.app.cancel(); this.app.toMenu(); }
-  quick() { this.act(() => this.client.send({ t: 'quick' })); }
-  create() { this.act(() => this.client.send({ t: 'create' })); }
+  quick() { this.act(() => this.client.send({ t: 'quick', bots: this.app.settings.bots })); }
+  create() { this.act(() => this.client.send({ t: 'create', bots: this.app.settings.bots })); }
+  hop(bots: boolean) { if (!this.room?.open || this.match) return; this.forget(); this.act(() => { this.client.send({ t: 'leave' }); this.client.send({ t: 'quick', bots }); }); }
   /** or a refresh would walk straight back in */
   private forget() { const u = new URL(location.href); if (!u.searchParams.has('room')) return; u.searchParams.delete('room'); try { history.replaceState(history.state, '', u); } catch { /* sandboxed frame */ } }
   join(code: string) { this.open_ = true; this.goal = cleanCode(code); this.act(() => this.client.send({ t: 'join', code })); }
