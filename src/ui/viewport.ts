@@ -58,3 +58,10 @@ export function fillScreen(on: boolean) {
   if (on === filled()) return; const e = document.documentElement as Full;
   try { if (!on) void (document.exitFullscreen ? document.exitFullscreen().catch(() => {}) : doc().webkitExitFullscreen?.()); else if (e.requestFullscreen) void e.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}); else e.webkitRequestFullscreen?.(); } catch { /* refused */ }
 }
+/** Invites and level links skip the menu, and with it the Play button that asks for the whole screen. So the first touch anywhere asks, until it worked once. Whoever leaves after that meant to. */
+export function fillOnTouch(want: () => boolean) {
+  const events = ['fullscreenchange', 'webkitfullscreenchange'];
+  const ask = (e: PointerEvent) => { if (e.pointerType === 'touch' && want() && canFill() && !(e.target as Element).closest?.('[data-do=full]')) fillScreen(true); };
+  const done = () => { if (!filled()) return; removeEventListener('pointerup', ask, true); for (const e of events) document.removeEventListener(e, done); };
+  addEventListener('pointerup', ask, true); for (const e of events) document.addEventListener(e, done);
+}

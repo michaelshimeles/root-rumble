@@ -11,7 +11,7 @@ import { chip, portrait } from './portrait';
 import { coverPicked, coverRow, paintCover } from './streamer';
 import { injectStyle } from './style';
 import { installFont } from './type';
-import { canFill, fillScreen } from './viewport';
+import { canFill, fillOnTouch, fillScreen } from './viewport';
 import { wordmark } from './wordmark';
 
 export { displayName, streamer } from './streamer';
@@ -84,6 +84,7 @@ export class UI {
       settings: (done) => this.settingsPanel(done), toast: (m) => this.toast(m), sound: (s) => this.hooks.sound(s), quiet: (ms) => this.nav.quiet(ms), focus: (e) => e?.focus({ preventScroll: true }), levels: () => this.levels, byPad: () => this.device === 'pad', name: () => this.settings.name, bindName: (i) => this.bindName(i), calm, bots: () => this.settings.bots, setBots: (on) => { this.settings = { ...this.settings, bots: on }; this.pushSettings(); },
     });
     this.host.addEventListener('click', (e) => { const b = (e.target as Element).closest('button'); if (b) this.hooks.sound('click'); if (b?.closest('.hud')) b.blur(); });
+    fillOnTouch(() => this.settings.full);
     // browsers send no click for a second finger, and the first one is on the stick for the whole round
     this.host.addEventListener('pointerup', (e) => { if (e.pointerType !== 'touch' || e.isPrimary) return; const b = (e.target as Element).closest<HTMLElement>('.hud button'); if (b && document.elementFromPoint(e.clientX, e.clientY)?.closest('button') === b) b.click(); });
     this.host.addEventListener('mousedown', (e) => { if ((e.target as Element).closest('.hud')) e.preventDefault(); }); // or Space would press the button instead of jumping
