@@ -49,12 +49,20 @@ export function fitWindow(parts: HTMLElement[], changed: () => void) {
 
 // ---------- the whole screen ----------
 type Full = HTMLElement & { webkitRequestFullscreen?(): void }; type Doc = Document & { webkitFullscreenElement?: Element | null; webkitFullscreenEnabled?: boolean; webkitExitFullscreen?(): void };
-const doc = () => document as Doc;
+/** The page around us fills the screen, not our frame alone, or its own buttons would be gone. A tap in here counts out there too. */
+const doc = () => (around() ?? window).document as Doc;
 /** A phone or tablet whose browser can get out of the way. iPhones cannot: there, only an installed app has the screen to itself. */
-export const canFill = () => matchMedia('(pointer: coarse)').matches && !matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches && !!(doc().fullscreenEnabled || doc().webkitFullscreenEnabled);
+export const canFill = () => matchMedia('(pointer: coarse)').matches && (filled() || !matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches) && !!(doc().fullscreenEnabled || doc().webkitFullscreenEnabled);
 export const filled = () => !!(doc().fullscreenElement ?? doc().webkitFullscreenElement);
 /** Only works from inside a tap. Being refused is fine, the game plays in a window as well. */
 export function fillScreen(on: boolean) {
-  if (on === filled()) return; const e = document.documentElement as Full;
-  try { if (!on) void (document.exitFullscreen ? document.exitFullscreen().catch(() => {}) : doc().webkitExitFullscreen?.()); else if (e.requestFullscreen) void e.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}); else e.webkitRequestFullscreen?.(); } catch { /* refused */ }
+  if (on === filled()) return; const d = doc(), e = d.documentElement as Full;
+  try { if (!on) void (d.exitFullscreen ? d.exitFullscreen().catch(() => {}) : d.webkitExitFullscreen?.()); else if (e.requestFullscreen) void e.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}); else e.webkitRequestFullscreen?.(); } catch { /* refused */ }
+}
+/** Invites and level links skip the menu, and with it the Play button that asks for the whole screen. So the first touch anywhere asks, until it worked once. Whoever leaves after that meant to. */
+export function fillOnTouch(want: () => boolean) {
+  const d = doc(), events = ['fullscreenchange', 'webkitfullscreenchange'];
+  const ask = (e: PointerEvent) => { if (e.pointerType === 'touch' && want() && canFill() && !(e.target as Element).closest?.('[data-do=full]')) fillScreen(true); };
+  const done = () => { if (!filled()) return; removeEventListener('pointerup', ask, true); for (const e of events) d.removeEventListener(e, done); };
+  addEventListener('pointerup', ask, true); for (const e of events) d.addEventListener(e, done);
 }
